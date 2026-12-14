@@ -1,0 +1,2037 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>극장 — 오늘 당신을 위한 영화 큐레이션 매거진</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Noto Serif KR (매거진 타이틀 & 영화 제목) & Noto Sans KR (본문 가독성) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700&family=Noto+Serif+KR:wght@500;600;700;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans KR"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            serif: ['"Noto Serif KR"', 'Georgia', 'serif'],
+          },
+          colors: {
+            paper: '#FFFFFF',
+            offwhite: '#F8F8F7',
+            ink: '#141413',
+            muted: '#6E6D6B',
+            borderline: '#E8E7E3',
+            accent: '#B83A2D', // 클래식 시네마 레드 포인트
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body {
+      background-color: #FFFFFF;
+      color: #141413;
+      -webkit-font-smoothing: antialiased;
+      word-break: keep-all;
+    }
+
+    /* 스포일러 블러 효과 및 부드러운 전환 */
+    .spoiler-blur {
+      filter: blur(7px);
+      user-select: none;
+      pointer-events: none;
+      transition: filter 0.45s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.45s ease;
+    }
+    .spoiler-revealed {
+      filter: blur(0);
+      user-select: text;
+      pointer-events: auto;
+    }
+
+    /* 단순화된 포스터 프레임: 미묘한 확대만 유지 */
+    .poster-frame { position: relative; isolation: isolate; }
+    .poster-art {
+      --poster-a: #25364b; --poster-b: #708b9a;
+      position: relative; width: 100%; height: 100%; overflow: hidden;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: clamp(14px, 3vw, 26px); color: #fff;
+      background: linear-gradient(145deg, var(--poster-a), var(--poster-b)); text-align: left;
+    }
+    .poster-art::before {
+      content: ""; position: absolute; z-index: -1; width: 78%; aspect-ratio: 1;
+      border: 1px solid rgba(255,255,255,.42); border-radius: 50%; top: 12%; right: -18%;
+      box-shadow: 0 0 0 22px rgba(255,255,255,.045), 0 0 0 48px rgba(255,255,255,.035);
+    }
+    .poster-art::after {
+      content: ""; position: absolute; z-index: -1; left: -12%; bottom: -25%; width: 90%; height: 58%;
+      background: linear-gradient(145deg, rgba(255,255,255,.20), rgba(0,0,0,.20));
+      clip-path: polygon(0 100%, 42% 0, 100% 100%);
+    }
+    .poster-kicker { font: 600 9px/1.2 Arial,sans-serif; letter-spacing: .24em; opacity: .78; }
+    .poster-title { max-width: 95%; font-family: 'Noto Serif KR', Georgia, serif; font-weight: 900;
+      font-size: clamp(19px, 3vw, 31px); line-height: 1.18; letter-spacing: -.045em;
+      text-shadow: 0 2px 18px rgba(0,0,0,.24); overflow-wrap: anywhere; }
+    .poster-meta { margin-top: 8px; font: 500 9px/1.4 Arial,sans-serif; letter-spacing: .12em; opacity: .8; }
+    .poster-stamp { position: absolute; right: 14px; top: 48%; transform: translateY(-50%) rotate(90deg);
+      font: 700 8px Arial,sans-serif; letter-spacing: .32em; opacity: .58; }
+    .poster-frame .poster-art { transition: transform .55s cubic-bezier(.16,1,.3,1); }
+    .magazine-card:hover .poster-frame .poster-art { transform: scale(1.025); }
+
+    /* 스크롤바 커스텀 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F8F8F7;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #D1D0CC;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #9E9D99;
+    }
+
+    /* 모달 애니메이션 */
+    @keyframes fadeInScale {
+      from { opacity: 0; transform: translateY(10px) scale(0.99); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .modal-animate {
+      animation: fadeInScale 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+  </style>
+</head>
+<body class="bg-paper text-ink min-h-screen flex flex-col selection:bg-ink selection:text-white">
+
+  <!-- 상단 알림 토스트 (alert 대체용) -->
+  <div id="toast" class="fixed bottom-6 right-6 z-50 hidden items-center gap-2.5 bg-ink text-white text-sm px-4 py-3 rounded-xl shadow-lg transition-all">
+    <span id="toast-icon" class="text-amber-300">✦</span>
+    <span id="toast-message">알림 메시지</span>
+  </div>
+
+  <!-- 1. 매거진 헤더 & 네비게이션 -->
+  <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-borderline">
+    <div class="max-w-6xl mx-auto px-5 sm:px-8 py-4 sm:py-5">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <!-- 로고 및 매거진 타이틀 -->
+        <div class="flex items-baseline justify-between">
+          <a href="#" onclick="resetFilters(event)" class="group flex items-baseline gap-3">
+            <h1 class="font-serif text-3xl sm:text-4xl font-black tracking-tight text-ink">극장</h1>
+            <span class="text-xs sm:text-sm text-muted font-normal tracking-wide">오늘 당신을 위한 한 편의 영화 큐레이션</span>
+          </a>
+          <!-- 모바일용 큐레이터 글쓰기 버튼 -->
+          <button onclick="openEditorModal()" class="md:hidden inline-flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg border border-borderline bg-offwhite hover:bg-ink hover:text-white transition">
+            <span>+ 큐레이션 등록</span>
+          </button>
+        </div>
+
+        <!-- 검색창, 북마크 토글 & 큐레이터 스튜디오 버튼 -->
+        <div class="flex items-center gap-2 w-full md:w-auto">
+          <div class="relative flex-1 md:w-64">
+            <svg class="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"/>
+            </svg>
+            <input
+              id="search-input"
+              type="text"
+              placeholder="제목, 감독, 키워드 검색..."
+              class="w-full pl-10 pr-8 py-2 text-sm bg-offwhite border border-borderline rounded-xl focus:outline-none focus:bg-white focus:border-ink transition"
+            />
+            <button id="clear-search-btn" onclick="clearSearch()" class="hidden absolute right-2.5 top-1/2 -translate-y-1/2 text-muted hover:text-ink text-xs px-1" aria-label="검색어 지우기">
+              ✕
+            </button>
+          </div>
+
+          <button
+            id="bookmark-filter-btn"
+            onclick="toggleBookmarkFilter()"
+            class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium px-3.5 py-2 rounded-xl border border-borderline bg-offwhite text-ink hover:border-ink transition shrink-0"
+            title="찜한 영화만 보기"
+          >
+            <span id="bookmark-icon" class="text-accent">♡</span>
+            <span>찜</span>
+            <span id="bookmark-count" class="text-xs px-1.5 py-0.5 rounded-full bg-white border border-borderline text-muted">0</span>
+          </button>
+
+          <button onclick="openEditorModal()" class="hidden md:inline-flex items-center gap-1.5 text-sm font-medium px-4 py-2 rounded-xl bg-ink text-white hover:bg-neutral-800 transition shrink-0 shadow-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+            </svg>
+            <span>영화 추가 · TMDB</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto px-5 sm:px-8 py-8 sm:py-12">
+
+    <!-- 2. 오늘의 에디터 픽 (Hero Section: 영화 제목 중심 + 간결한 포스터) -->
+    <section id="hero-section" class="mb-14 sm:mb-16">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div class="flex items-center gap-2">
+          <span class="inline-block w-2 h-2 rounded-full bg-accent"></span>
+          <span class="text-xs font-semibold tracking-widest uppercase text-accent">EDITOR'S PICK · 오늘의 추천작</span>
+        </div>
+        <button
+          onclick="pickRandomHero()"
+          class="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg border border-borderline bg-offwhite text-ink hover:bg-ink hover:text-white transition"
+        >
+          <span>🎲</span>
+          <span>오늘의 추천 뽑기</span>
+        </button>
+      </div>
+
+      <div id="hero-card" class="bg-offwhite border border-borderline rounded-2xl p-6 sm:p-9 grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-9 items-center">
+        <!-- JS로 동적 렌더링 -->
+      </div>
+    </section>
+
+    <!-- 3. 테마별 큐레이션 & 확장된 장르/평점/정렬 필터 바 -->
+    <section class="mb-9 space-y-5">
+      <!-- 테마 컬렉션 탭 -->
+      <div class="border-b border-borderline pb-4">
+        <p class="text-xs font-medium text-muted mb-3">테마 큐레이션 컬렉션</p>
+        <div id="theme-tabs" class="flex items-center gap-2 overflow-x-auto pb-1">
+          <button data-theme="all" class="theme-btn active px-4 py-2 rounded-full text-sm font-medium bg-ink text-white transition whitespace-nowrap">
+            전체 아카이브
+          </button>
+          <button data-theme="rainy" class="theme-btn px-4 py-2 rounded-full text-sm font-medium bg-offwhite text-ink hover:bg-neutral-200/70 transition whitespace-nowrap">
+            비 오는 날의 여운
+          </button>
+          <button data-theme="twist" class="theme-btn px-4 py-2 rounded-full text-sm font-medium bg-offwhite text-ink hover:bg-neutral-200/70 transition whitespace-nowrap">
+            숨 막히는 반전 스릴러
+          </button>
+          <button data-theme="binge" class="theme-btn px-4 py-2 rounded-full text-sm font-medium bg-offwhite text-ink hover:bg-neutral-200/70 transition whitespace-nowrap">
+            밤새 정주행할 명작
+          </button>
+          <button data-theme="latenight" class="theme-btn px-4 py-2 rounded-full text-sm font-medium bg-offwhite text-ink hover:bg-neutral-200/70 transition whitespace-nowrap">
+            혼술·심야 감성
+          </button>
+          <button data-theme="warmth" class="theme-btn px-4 py-2 rounded-full text-sm font-medium bg-offwhite text-ink hover:bg-neutral-200/70 transition whitespace-nowrap">
+            마음이 따뜻해지는 성장·휴먼
+          </button>
+          <button data-theme="sensory" class="theme-btn px-4 py-2 rounded-full text-sm font-medium bg-offwhite text-ink hover:bg-neutral-200/70 transition whitespace-nowrap">
+            압도적 영상미·사운드
+          </button>
+        </div>
+      </div>
+
+      <!-- 세부 필터 (확장된 12개 장르 + 최소 별점 + 정렬 + 결과 카운트) -->
+      <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+        <!-- 장르 버튼 -->
+        <div id="genre-filters" class="flex flex-wrap items-center gap-1.5">
+          <button data-genre="전체" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium bg-ink text-white transition">전체</button>
+          <button data-genre="드라마" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">드라마</button>
+          <button data-genre="애니메이션" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">애니메이션</button>
+          <button data-genre="스릴러" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">스릴러</button>
+          <button data-genre="SF" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">SF</button>
+          <button data-genre="로맨스" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">로맨스</button>
+          <button data-genre="코미디" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">코미디</button>
+          <button data-genre="액션/범죄" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">액션/범죄</button>
+          <button data-genre="판타지/미스터리" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">판타지/미스터리</button>
+          <button data-genre="다큐멘터리" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">다큐멘터리</button>
+          <button data-genre="모험/가족" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">모험/가족</button>
+          <button data-genre="음악" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">음악</button>
+          <button data-genre="공포" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">공포</button>
+          <button data-genre="액션" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">액션</button>
+          <button data-genre="판타지" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">판타지</button>
+          <button data-genre="전쟁" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">전쟁</button>
+          <button data-genre="스포츠" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">스포츠</button>
+          <button data-genre="퀴어/독립영화" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">퀴어/독립영화</button>
+          <button data-genre="블랙코미디" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">블랙코미디</button>
+          <button data-genre="가족" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">가족</button>
+          <button data-genre="재난" class="genre-btn px-3 py-1.5 rounded-lg text-xs font-medium text-muted hover:text-ink hover:bg-offwhite transition">재난</button>
+        </div>
+
+        <!-- 별점 필터 & 정렬 & 총 편수 -->
+        <div class="flex flex-wrap items-center justify-between sm:justify-end gap-3 shrink-0">
+          <div class="flex items-center gap-1.5">
+            <label for="sort-select" class="text-xs text-muted">정렬</label>
+            <select id="sort-select" class="text-xs font-medium bg-offwhite border border-borderline rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-ink cursor-pointer">
+              <option value="featured">큐레이션 순</option>
+              <option value="rating">평점 높은순</option>
+              <option value="latest">최신 개봉순</option>
+              <option value="title">제목 가나다순</option>
+            </select>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <label for="rating-filter" class="text-xs text-muted">평점</label>
+            <select id="rating-filter" class="text-xs font-medium bg-offwhite border border-borderline rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-ink cursor-pointer">
+              <option value="0">전체 별점</option>
+              <option value="4.0">★ 4.0 이상</option>
+              <option value="4.5">★ 4.5 이상</option>
+            </select>
+          </div>
+
+          <span class="text-xs text-muted border-l border-borderline pl-3">
+            총 <strong id="movie-count" class="text-ink font-semibold">0</strong>편의 기록
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. 매거진 영화 큐레이션 그리드 -->
+    <section>
+      <div id="movie-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-12">
+        <!-- JS로 카드 렌더링 -->
+      </div>
+
+      <!-- 검색 결과 없음 상태 -->
+      <div id="empty-state" class="hidden py-20 text-center border border-dashed border-borderline rounded-2xl bg-offwhite/50">
+        <p class="font-serif text-xl font-semibold text-ink mb-2">조건에 맞는 상영작이 없습니다</p>
+        <p class="text-sm text-muted mb-5">다른 검색어나 필터 조건을 선택해 보세요.</p>
+        <button onclick="resetFilters()" class="px-4 py-2 text-xs font-medium bg-ink text-white rounded-xl hover:bg-neutral-800 transition">
+          전체 필터 초기화
+        </button>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 푸터 -->
+  <footer class="border-t border-borderline bg-offwhite mt-16">
+    <div class="max-w-6xl mx-auto px-5 sm:px-8 py-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div>
+        <div class="flex items-baseline gap-2.5">
+          <span class="font-serif text-xl font-bold text-ink">극장</span>
+          <span class="text-xs text-muted">Personal Cinema Curation Archive</span>
+        </div>
+        <p class="text-xs text-muted mt-1.5">영화의 여운을 기록하고 큐레이션하는 개인 매거진 공간입니다. GitHub Pages 정적 웹 아키텍처 기반.</p>
+      </div>
+      <div class="flex items-center gap-3 text-xs text-muted">
+        <button onclick="openEditorModal()" class="underline hover:text-ink transition">TMDB API 설정 및 글쓰기</button>
+        <span>·</span>
+        <button onclick="exportMoviesCode()" class="underline hover:text-ink transition">데이터 코드 내보내기</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 1: 영화 상세 매거진 아티클 & 결말 스포일러 가리기 모달 -->
+  <!-- ===================================================================== -->
+  <div id="detail-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/50 backdrop-blur-xs p-4 sm:p-6 overflow-y-auto">
+    <div class="bg-white w-full max-w-3xl rounded-2xl shadow-2xl border border-borderline overflow-hidden my-auto modal-animate max-h-[90vh] flex flex-col">
+      <!-- 상단 바 -->
+      <div class="flex items-center justify-between px-6 py-4 border-b border-borderline bg-white sticky top-0 z-10">
+        <div class="flex items-center gap-2 text-xs text-muted">
+          <span class="font-serif font-bold text-ink">극장</span>
+          <span>/</span>
+          <span id="modal-category-badge">큐레이션 아티클</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button
+            id="modal-bookmark-btn"
+            onclick="toggleBookmarkFromModal()"
+            class="inline-flex items-center gap-1 text-xs font-medium px-3 py-1.5 rounded-lg border border-borderline bg-offwhite hover:border-ink transition"
+          >
+            <span id="modal-bookmark-heart" class="text-accent">♡</span>
+            <span id="modal-bookmark-label">찜하기</span>
+          </button>
+          <button onclick="closeDetailModal()" class="p-2 rounded-lg text-muted hover:text-ink hover:bg-offwhite transition" aria-label="닫기">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 18L18 6M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- 본문 스크롤 영역 -->
+      <div id="detail-modal-body" class="p-6 sm:p-9 overflow-y-auto space-y-8">
+        <!-- JS로 상세 내용 채움 -->
+      </div>
+
+      <!-- 하단 이전/다음 큐레이션 내비게이션 -->
+      <div id="detail-modal-footer" class="flex items-center justify-between px-6 py-3.5 border-t border-borderline bg-offwhite text-xs">
+        <button id="prev-movie-btn" class="inline-flex items-center gap-1.5 font-medium text-ink hover:text-accent transition px-2 py-1 rounded-lg">
+          <span>←</span>
+          <span id="prev-movie-title" class="max-w-[140px] sm:max-w-[220px] truncate">이전 영화</span>
+        </button>
+        <span class="text-muted">큐레이션 아티클 넘기기</span>
+        <button id="next-movie-btn" class="inline-flex items-center gap-1.5 font-medium text-ink hover:text-accent transition px-2 py-1 rounded-lg">
+          <span id="next-movie-title" class="max-w-[140px] sm:max-w-[220px] truncate">다음 영화</span>
+          <span>→</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL 2: 큐레이터 스튜디오 (TMDB API 검색 연동 + 새 영화 추가 + 코드 추출) -->
+  <!-- ===================================================================== -->
+  <div id="editor-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-black/50 backdrop-blur-xs p-4 sm:p-6 overflow-y-auto">
+    <div class="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-borderline overflow-hidden my-auto modal-animate max-h-[90vh] flex flex-col">
+      <!-- 헤더 -->
+      <div class="flex items-center justify-between px-6 py-4 border-b border-borderline bg-offwhite">
+        <div>
+          <h2 class="font-serif text-lg font-bold text-ink">큐레이터 스튜디오</h2>
+          <p class="text-xs text-muted">TMDB에서 영화 정보를 불러오거나 새 리뷰를 작성해 보세요.</p>
+        </div>
+        <button onclick="closeEditorModal()" class="p-2 rounded-lg text-muted hover:text-ink hover:bg-white transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M6 18L18 6M6 6l12 12"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- 본문 -->
+      <div class="p-6 overflow-y-auto space-y-6">
+
+        <!-- STEP 1: TMDB API 연동 영역 -->
+        <div class="p-4 rounded-xl bg-offwhite border border-borderline space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-ink flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+              TMDB API 자동 불러오기
+            </span>
+            <span class="text-[11px] text-muted">API 키는 브라우저에만 안전하게 저장됩니다</span>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <input id="tmdb-api-key" type="password" placeholder="TMDB API Key (v3 auth) 입력" class="text-xs px-3 py-2 rounded-lg bg-white border border-borderline focus:outline-none focus:border-ink" />
+            <div class="flex gap-1.5">
+              <input id="tmdb-query" type="text" placeholder="영화 제목 검색 (예: 오펜하이머)" class="flex-1 text-xs px-3 py-2 rounded-lg bg-white border border-borderline focus:outline-none focus:border-ink" />
+              <button type="button" onclick="searchTMDB()" class="px-3 py-2 rounded-lg bg-ink text-white text-xs font-medium hover:bg-neutral-800 transition shrink-0">
+                불러오기
+              </button>
+            </div>
+          </div>
+
+          <!-- TMDB 검색 결과 미리보기 리스트 -->
+          <div id="tmdb-results" class="hidden pt-2 border-t border-borderline space-y-2 max-h-40 overflow-y-auto"></div>
+        </div>
+
+        <!-- STEP 2: 큐레이션 작성 폼 -->
+        <form id="add-movie-form" onsubmit="handleAddMovie(event)" class="space-y-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-ink mb-1">영화 제목 *</label>
+              <input id="f-title" required type="text" placeholder="예: 패스트 라이브즈" class="w-full text-sm px-3 py-2 rounded-xl border border-borderline focus:outline-none focus:border-ink" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-ink mb-1">원제 / 영문 제목</label>
+              <input id="f-original-title" type="text" placeholder="예: Past Lives" class="w-full text-sm px-3 py-2 rounded-xl border border-borderline focus:outline-none focus:border-ink" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-ink mb-1">감독 *</label>
+              <input id="f-director" required type="text" placeholder="셀린 송" class="w-full text-sm px-3 py-2 rounded-xl border border-borderline focus:outline-none focus:border-ink" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-ink mb-1">개봉 연도 *</label>
+              <input id="f-year" required type="number" value="2024" class="w-full text-sm px-3 py-2 rounded-xl border border-borderline focus:outline-none focus:border-ink" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-ink mb-1">장르 *</label>
+              <select id="f-genre" class="w-full text-sm px-3 py-2 rounded-xl border border-borderline focus:outline-none focus:border-ink bg-white">
+                <option value="드라마">드라마</option>
+                <option value="애니메이션">애니메이션</option>
+                <option value="스릴러">스릴러</option>
+                <option value="SF">SF</option>
+                <option value="로맨스">로맨스</option>
+                <option value="코미디">코미디</option>
+                <option value="액션/범죄">액션/범죄</option>
+                <option value="판타지/미스터리">판타지/미스터리</option>
+                <option value="다큐멘터리">다큐멘터리</option>
+                <option value="모험/가족">모험/가족</option>
+                <option value="음악">음악</option>
+                <option value="공포">공포</option>
+                <option value="액션">액션</option>
+                <option value="판타지">판타지</option>
+                <option value="전쟁">전쟁</option>
+                <option value="스포츠">스포츠</option>
+                <option value="퀴어/독립영화">퀴어/독립영화</option>
+                <option value="블랙코미디">블랙코미디</option>
+                <option value="가족">가족</option>
+                <option value="재난">재난</option>
+                <option value="독립영화">독립영화</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-ink mb-1">내 평점 (5.0 만점)</label>
+              <input id="f-rating" type="number" step="0.1" min="0" max="5" value="4.5" class="w-full text-sm px-3 py-2 rounded-xl border border-borderline focus:outline-none focus:border-ink" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-medium text-ink mb-1">포스터 이미지 URL</label>
+              <input id="f-poster" type="url" placeholder="https://images.unsplash.com/..." class="w-full text-sm px-3 py-2 rounded-xl border border-borderline focus:outline-none focus:border-ink" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-ink mb-1">큐레이션 테마 태그</label>
+              <select id="f-theme" class="w-full text-sm px-3 py-2 rounded-xl border border-borderline focus:outline-none focus:border-ink bg-white">
+                <option value="rainy">비 오는 날의 여운</option>
+                <option value="twist">숨 막히는 반전 스릴러</option>
+                <option value="binge">밤새 정주행할 명작</option>
+                <option value="latenight">혼술·심야 감성</option>
+                <option value="warmth">마음이 따뜻해지는 성장·휴먼</option>
+                <option value="sensory">압도적 영상미·사운드</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-ink mb-1">매거진 큐레이션 부제 (한 줄 문구) *</label>
+            <input id="f-headline" required type="text" placeholder="예: 스쳐 지나간 인연이 남긴 가장 다정한 파동" class="w-full text-sm px-3 py-2 rounded-xl border border-borderline focus:outline-none focus:border-ink" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-ink mb-1">줄거리 및 에디터 추천 리뷰 (스포일러 없음) *</label>
+            <textarea id="f-review" required rows="3" placeholder="영화의 분위기와 추천하는 이유를 자유롭게 적어주세요." class="w-full text-sm px-3 py-2 rounded-xl border border-borderline focus:outline-none focus:border-ink"></textarea>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-accent mb-1">결말 및 핵심 스포일러 (기본 가림 처리됨)</label>
+            <textarea id="f-spoiler" rows="2" placeholder="결말 해석이나 반전 줄거리를 적으면 상세 페이지에서 '스포일러 보기' 버튼을 눌러야 보입니다." class="w-full text-sm px-3 py-2 rounded-xl border border-borderline focus:outline-none focus:border-ink"></textarea>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-borderline">
+            <button type="button" onclick="exportMoviesCode()" class="text-xs font-medium px-3.5 py-2.5 rounded-xl border border-borderline bg-offwhite hover:bg-neutral-200/70 transition">
+              📋 GitHub 반영용 데이터 복사
+            </button>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="closeEditorModal()" class="text-xs font-medium px-4 py-2.5 rounded-xl text-muted hover:text-ink">취소</button>
+              <button type="submit" class="text-xs font-semibold px-5 py-2.5 rounded-xl bg-ink text-white hover:bg-neutral-800 transition">
+                매거진에 발행하기
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT: 52편 확장 큐레이션 아카이브 + 필터/정렬/북마크/스포일러 -->
+  <!-- ===================================================================== -->
+  <script>
+    // 1. 확장된 영화 큐레이션 데이터 (총 52편: 애니메이션부터 공포·전쟁·스포츠·독립영화까지)
+    const INITIAL_MOVIES = [
+      {
+        id: 1,
+        featured: true,
+        title: "헤어질 결심",
+        originalTitle: "Decision to Leave",
+        director: "박찬욱",
+        year: 2022,
+        runtime: "138분",
+        genre: "로맨스",
+        themes: ["rainy", "twist", "sensory"],
+        rating: 4.9,
+        tmdbId: 705996,
+        poster: "https://images.unsplash.com/photo-1518837695005-2083093ee35b?auto=format&fit=crop&w=800&q=85",
+        palette: ["#1e3a4c", "#5b7d87"],
+        headline: "안개와 파도 사이, 마침내 완성되는 미결의 사랑",
+        synopsis: "산 정상에서 추락한 한 남자의 변사 사건. 담당 형사 해준은 사망자의 아내 서래를 용의선상에 올리지만, 그녀의 꼿꼿한 태도와 낯선 말투에 점점 마음을 빼앗긴다.",
+        review: "박찬욱 감독이 빚어낸 가장 우아하고 서늘한 멜로입니다. 수사극의 외피를 두르고 있지만, 두 인물이 주고받는 대사의 행간과 시선의 교차는 그 어떤 격정적인 로맨스보다 깊은 파동을 남깁니다. 비 오는 날 밤, 조용히 몰입해 감상하기에 더할 나위 없는 작품입니다.",
+        spoiler: "서래는 해준의 자부심을 지켜주고 동시에 그의 기억 속에 영원한 '미결 사건'으로 남기 위해, 밀물이 들어오는 갯벌 깊숙이 스스로 몸을 묻습니다. 해준이 파도가 밀려오는 해변을 헤매며 그녀를 부르는 마지막 장면은 사랑이 완성됨과 동시에 영원히 상실되는 순간을 보여줍니다."
+      },
+      {
+        id: 2,
+        featured: false,
+        title: "하울의 움직이는 성",
+        originalTitle: "Howl's Moving Castle",
+        director: "미야자키 하야오",
+        year: 2004,
+        runtime: "119분",
+        genre: "애니메이션",
+        themes: ["warmth", "sensory", "binge"],
+        rating: 4.9,
+        tmdbId: 4935,
+        poster: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=85",
+        palette: ["#3b4c5e", "#9db4c0"],
+        headline: "꽃밭 언덕을 가로지르는 철제 성, 불완전한 마음을 감싸는 마법",
+        synopsis: "마녀의 저주로 하루아침에 할머니가 되어버린 모자 가게 소녀 소피. 정처 없이 걷다 마법사 하울이 사는 움직이는 성에 들어가 청소부가 된다.",
+        review: "전쟁의 광기 속에서도 일상의 온기와 타인을 돌보는 마음을 지켜내는 이야기입니다. 소피의 당당한 태도가 하울의 어린아이 같은 두려움을 녹여내는 과정이 따뜻하고 경쾌합니다.",
+        spoiler: "소피가 과거로 시간 여행을 떠나 어린 시절의 하울에게 '미래에서 기다릴게'라고 말했던 인연이 밝혀지며, 캘시퍼의 심장을 되돌려준 소피 덕분에 하울과 성 모두가 자유를 얻습니다."
+      },
+      {
+        id: 3,
+        featured: false,
+        title: "모노노케 히메",
+        originalTitle: "Princess Mononoke",
+        director: "미야자키 하야오",
+        year: 1997,
+        runtime: "134분",
+        genre: "애니메이션",
+        themes: ["binge", "sensory"],
+        rating: 4.9,
+        tmdbId: 128,
+        poster: "https://images.unsplash.com/photo-1448375240586-882707db888b?auto=format&fit=crop&w=800&q=85",
+        palette: ["#233829", "#5c7d66"],
+        headline: "숲의 신들과 인간의 생존이 충돌하는 거대한 서사시",
+        synopsis: "저주를 풀기 위해 서쪽으로 떠난 젊은 전사 아시타카. 제철 마을의 에보시와 숲의 늑대들에게 길러진 소녀 산 사이에서 균형을 찾으려 한다.",
+        review: "선과 악의 단순한 이분법을 넘어, 살아남으려는 모든 존재의 치열함을 묵직하게 응시하는 대작 애니메이션입니다. 히사이시 조의 장엄한 음악과 울창한 원시림의 묘사가 압도적입니다.",
+        spoiler: "시시가미의 목이 제자리로 돌아가며 숲에 생명이 다시 움트지만, 예전의 완전한 원시림으로는 돌아가지 않습니다. 아시타카와 산은 서로의 자리에서 살아가기로 약속하며 여운을 남깁니다."
+      },
+      {
+        id: 4,
+        featured: false,
+        title: "너의 이름은.",
+        originalTitle: "Your Name.",
+        director: "신카이 마코토",
+        year: 2016,
+        runtime: "107분",
+        genre: "애니메이션",
+        themes: ["sensory", "binge", "rainy"],
+        rating: 4.7,
+        tmdbId: 372058,
+        poster: "https://images.unsplash.com/photo-1504608524841-42fe6f032b4b?auto=format&fit=crop&w=800&q=85",
+        palette: ["#2b3d63", "#88a6d3"],
+        headline: "시간과 기억을 건너 서로의 이름을 부르게 되는 기적",
+        synopsis: "도쿄의 소년 타키와 산골 마을의 소녀 미츠하. 어느 날부터 꿈속에서 서로의 몸이 뒤바뀌는 기이한 경험을 이어가던 두 사람은 마침내 서로를 찾아 나선다.",
+        review: "RADWIMPS의 음악과 황혼의 '카타와레도키' 장면이 맞물리며 폭발적인 감정을 끌어올리는 작품입니다. 잊히지 않는 감각과 이름을 향한 절실함이 세대를 넘어 공명합니다.",
+        spoiler: "두 사람이 만났던 시기는 3년의 시간 차가 있었고, 미츠하의 마을은 이미 혜성 충돌로 사라진 뒤였습니다. 타키가 황혼의 시간에 미츠하를 살려내며 두 사람은 훗날 계단 위에서 다시 스치듯 마주합니다."
+      },
+      {
+        id: 5,
+        featured: false,
+        title: "늑대아이",
+        originalTitle: "Wolf Children",
+        director: "호소다 마모루",
+        year: 2012,
+        runtime: "117분",
+        genre: "애니메이션",
+        themes: ["warmth", "rainy"],
+        rating: 4.8,
+        tmdbId: 110420,
+        poster: "https://images.unsplash.com/photo-1472214103451-9374bd1c798e?auto=format&fit=crop&w=800&q=85",
+        palette: ["#3a4f3b", "#8ea88f"],
+        headline: "두 갈래 길 앞에서 스스로의 삶을 고르는 아이들과 엄마의 사랑",
+        synopsis: "늑대인간 남자를 사랑해 남매 유키와 아메를 낳은 하나. 남편을 잃은 뒤 아이들의 본성을 지키기 위해 외딴 시골 산자락에서 고군분투하는 엄마의 기록.",
+        review: "판타지 설정을 빌려 육아와 홀로서기, 그리고 자식이 부모의 품을 떠나 제 길을 찾는 과정을 눈물겹게 그려냅니다. 폭풍우 치는 산속을 달리는 장면은 잊을 수 없는 명장면입니다.",
+        spoiler: "누나 유키는 인간 사회 속에서 자신의 정체성을 받아들이고, 동생 아메는 폭우 속에서 늙은 늑대의 뒤를 이어 산의 주인이 되기로 결심합니다. 하나는 두 아이의 선택을 축복하며 담담히 웃음 짓습니다."
+      },
+      {
+        id: 6,
+        featured: false,
+        title: "코코",
+        originalTitle: "Coco",
+        director: "리 언크리치",
+        year: 2017,
+        runtime: "105분",
+        genre: "애니메이션",
+        themes: ["warmth", "binge"],
+        rating: 4.8,
+        tmdbId: 354912,
+        poster: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=800&q=85",
+        palette: ["#6b3829", "#e08e45"],
+        headline: "기억되는 한 영원히 사라지지 않는, 세대를 잇는 멜로디",
+        synopsis: "음악을 금지한 구두장이 집안에서 기타리스트를 꿈꾸는 소년 미구엘. 죽은 자들의 날에 우연히 사자의 세계로 건너가며 가족의 숨겨진 비밀을 알게 된다.",
+        review: "마리골드 꽃잎 다리가 놓인 사자의 세계를 화려하고 따뜻하게 구현한 픽사의 걸작입니다. '기억'이라는 키워드가 가족애와 맞물려 깊은 울림을 줍니다.",
+        spoiler: "미구엘의 진짜 증조할아버지는 에르네스토가 아니라 헥터였으며, 헥터가 딸 코코를 위해 지었던 자장가 'Remember Me'를 치매가 온 코코에게 불러주며 기억을 되살려 가족의 오해를 풉니다."
+      },
+      {
+        id: 7,
+        featured: false,
+        title: "인사이드 아웃",
+        originalTitle: "Inside Out",
+        director: "피트 닥터",
+        year: 2015,
+        runtime: "95분",
+        genre: "애니메이션",
+        themes: ["warmth", "rainy"],
+        rating: 4.7,
+        tmdbId: 150540,
+        poster: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=85",
+        palette: ["#2e4a7d", "#79a3d9"],
+        headline: "기쁨만으로는 다 자랄 수 없는 마음, 슬픔이 건네는 위로",
+        synopsis: "낯선 도시로 이사한 11살 라일리의 머릿속 감정 컨트롤 본부. 기쁨과 슬픔이 핵심 기억을 안고 본부를 떠나며 마음의 성장통이 시작된다.",
+        review: "복잡한 감정의 작동 원리를 명쾌하고 사랑스럽게 시각화한 영화입니다. 슬픔을 억누르지 않고 흘려보낼 때 비로소 타인의 공감과 진짜 위로가 시작된다는 메시지가 선명합니다.",
+        spoiler: "기쁨이는 라일리의 어린 시절 행복했던 기억들조차 슬픔의 순간과 연결되어 있었음을 깨닫고, 슬픔이에게 본부의 조종간을 맡깁니다. 덕분에 라일리는 부모님께 솔직한 마음을 털어놓을 수 있게 됩니다."
+      },
+      {
+        id: 8,
+        featured: false,
+        title: "스파이더맨: 어크로스 더 유니버스",
+        originalTitle: "Spider-Man: Across the Spider-Verse",
+        director: "호아킴 도스 산토스, 켐프 파워스, 저스틴 K. 톰슨",
+        year: 2023,
+        runtime: "140분",
+        genre: "애니메이션",
+        themes: ["sensory", "binge"],
+        rating: 4.8,
+        tmdbId: 569094,
+        poster: "https://images.unsplash.com/photo-1480714378408-67cf0d13bc1b?auto=format&fit=crop&w=800&q=85",
+        palette: ["#3b1d2a", "#c94a53"],
+        headline: "정해진 운명의 각본을 찢고 나가는 무수한 차원의 색채",
+        synopsis: "멀티버스의 스파이더맨 엘리트 집단 '스파이더 소사이어티'와 마주한 마일스 모랄레스. 소중한 사람을 잃어야만 영웅이 된다는 규칙에 맞서 자신의 길을 택한다.",
+        review: "수채화, 코믹북 잉크, 3D 그래픽이 차원마다 다르게 폭발하는 시각적 혁명입니다. 140분이 순식간에 지나가는 타격감과 서사적 야심이 놀랍습니다.",
+        spoiler: "마일스는 자신이 원래 있던 차원이 아닌 '지구-42'에 잘못 도착해 있었고, 그곳의 스파이더맨 부재 속에서 어른이 된 '어스-42의 마일스'와 마주치며 다음 편을 향한 긴장감 넘치는 엔딩을 맞습니다."
+      },
+      {
+        id: 9,
+        featured: false,
+        title: "짱구는 못말려 극장판: 어른 제국의 역습",
+        originalTitle: "Crayon Shin-chan: Fierce Fight! Robo Dad Strikes Back",
+        director: "하라 케이이치",
+        year: 2001,
+        runtime: "89분",
+        genre: "애니메이션",
+        themes: ["warmth", "latenight"],
+        rating: 4.9,
+        tmdbId: 60420,
+        poster: "https://images.unsplash.com/photo-1490730141103-6cac27aaab94?auto=format&fit=crop&w=800&q=85",
+        palette: ["#4a4238", "#a68b67"],
+        headline: "과거의 향수에 갇힌 어른들을 깨우는, 짱구의 가장 뜨거운 질주",
+        synopsis: "20세기 박물관의 영향으로 어른들이 어린 시절의 추억에만 빠져 아이들을 돌보지 않게 된 마을. 짱구는 어른들을 되찾기 위해 20세기 타워로 향한다.",
+        review: "어린이 애니메이션이라는 편견을 단숨에 깨뜨린 걸작입니다. 히로시의 회상 시퀀스와 20세기 타워 계단을 오르는 짱구의 모습은 어른 관객들에게 깊은 감동과 반성을 안겨줍니다.",
+        spoiler: "20세기 타워 꼭대기에서 켄이 과거의 행복했던 시절로 돌아가려 하지만, 짱구는 '미래에는 맛있는 것도 많고 멋진 일도 기다리고 있다'며 켄의 손을 잡고 현실의 내일로 이끌려 합니다."
+      },
+      {
+        id: 10,
+        featured: false,
+        title: "스즈메의 문단속",
+        originalTitle: "Suzume",
+        director: "신카이 마코토",
+        year: 2022,
+        runtime: "122분",
+        genre: "애니메이션",
+        themes: ["rainy", "binge", "sensory"],
+        rating: 4.4,
+        tmdbId: 916224,
+        poster: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=800&q=85",
+        palette: ["#2d4b73", "#7ea4d4"],
+        headline: "폐허가 된 자리에 건네는 다정한 작별 인사",
+        synopsis: "규슈의 작은 마을에 사는 소녀 스즈메가 재난을 부르는 문을 닫기 위해 일본 전역의 폐허를 여행하며 겪는 성장과 치유의 기록.",
+        review: "신카이 마코토 특유의 투명하고 찬란한 빛의 작화가 빛을 발합니다. 우리가 무심히 지나쳤던 일상의 인사말 '다녀오겠습니다'가 얼마나 소중한 약속인지 다시금 깨닫게 해줍니다.",
+        spoiler: "스즈메가 어린 시절 폐허 속에서 만났던 '미래의 나'는 바로 현재의 스즈메 자신이었습니다. 과거의 상처를 안고 울던 어린 자신에게 의자를 건네며 '넌 반드시 무사히 어른이 될 거야'라고 위로하는 순간, 닫히지 않던 마지막 문이 비로소 닫힙니다."
+      },
+      {
+        id: 11,
+        featured: false,
+        title: "소울",
+        originalTitle: "Soul",
+        director: "피트 닥터",
+        year: 2020,
+        runtime: "100분",
+        genre: "애니메이션",
+        themes: ["warmth", "binge", "sensory", "latenight"],
+        rating: 4.7,
+        tmdbId: 508442,
+        poster: "https://images.unsplash.com/photo-1462331940025-496dfbfc7564?auto=format&fit=crop&w=800&q=85",
+        palette: ["#1f364d", "#62929e"],
+        headline: "불꽃처럼 타오르는 꿈보다 소중한, 살아 있다는 그 자체",
+        synopsis: "재즈 피아니스트를 꿈꾸던 중학교 음악 교사 조 가드너는 꿈의 무대를 눈앞에 두고 예기치 못한 사고로 '태어나기 전 세상'에 떨어지게 된다.",
+        review: "인생의 목적과 열정에 집착하던 이들에게 '살아가는 매 순간의 작은 기쁨'을 일깨워주는 재즈 선율의 선물 같은 애니메이션입니다.",
+        spoiler: "조는 마침내 꿈꾸던 재즈 클럽 공연을 마쳤지만 공허함을 느끼고, 영혼 세계로 돌아갈 기회를 양보한 뒤 지구로 돌아와 평범한 하루의 맛과 바람, 낙엽을 온전히 느끼며 살아가기로 결심합니다."
+      },
+      {
+        id: 12,
+        featured: false,
+        title: "패스트 라이브즈",
+        originalTitle: "Past Lives",
+        director: "셀린 송",
+        year: 2023,
+        runtime: "106분",
+        genre: "로맨스",
+        themes: ["rainy", "latenight"],
+        rating: 4.7,
+        tmdbId: 666277,
+        poster: "https://images.unsplash.com/photo-1513635269975-59663e0ac1ad?auto=format&fit=crop&w=800&q=85",
+        palette: ["#3d4e63", "#8ea1b5"],
+        headline: "스쳐 지나간 인연이 남긴 가장 다정한 파동",
+        synopsis: "서울에서 어린 시절을 함께 보낸 나영과 해성. 나영의 이민으로 헤어진 두 사람은 24년 만에 뉴욕에서 다시 마주하며 지나온 시간과 '인연'의 의미를 되짚는다.",
+        review: "과장된 극적 장치 없이도 두 사람이 나란히 걷는 뒷모습만으로 가슴이 먹먹해집니다. 선택하지 않았던 삶의 갈래를 원망하기보다, 지금의 나를 만든 과거의 조각들을 조용히 안아주는 어른들의 영화입니다.",
+        spoiler: "해성을 배웅하고 집으로 돌아오는 길, 나영은 그동안 애써 담담하게 눌러왔던 감정을 터뜨리며 남편 아서의 품에서 오열합니다. 이는 아서에 대한 흔들림이 아니라, 어린 시절의 한국과 떠나보낸 가능성들에 대한 진정한 작별 인사입니다."
+      },
+      {
+        id: 13,
+        featured: false,
+        title: "기생충",
+        originalTitle: "Parasite",
+        director: "봉준호",
+        year: 2019,
+        runtime: "132분",
+        genre: "스릴러",
+        themes: ["twist", "binge"],
+        rating: 4.9,
+        tmdbId: 496243,
+        poster: "https://images.unsplash.com/photo-1509198397868-475647b2a1e5?auto=format&fit=crop&w=800&q=85",
+        palette: ["#262b26", "#586357"],
+        headline: "계단을 오르내리는 시선, 완벽하게 조율된 현대 우화",
+        synopsis: "전원 백수인 기택네 가족에게 찾아온 고액 과외 기회. 박 사장네의 화려한 저택에 하나둘 발을 들이면서 걷잡을 수 없는 사건이 시작된다.",
+        review: "블랙 코미디로 시작해 서스펜스 스릴러로 급선회하는 리듬감이 압권입니다. 수직적인 공간 배치와 '냄새'라는 감각적 은유를 통해 현대 사회의 보이지 않는 경계를 예리하게 포착합니다.",
+        spoiler: "폭우가 쏟아지던 밤, 저택의 지하실에 숨어 살던 전 가사도우미 부부의 존재가 드러나며 극의 균형이 무너집니다. 결국 기택은 박 사장을 우발적으로 찌른 뒤 그 지하실로 숨어들고, 아들 기우가 저택을 사서 아버지를 구하겠다는 편지를 쓰는 장면은 닿을 수 없는 희망의 아이러니를 남깁니다."
+      },
+      {
+        id: 14,
+        featured: false,
+        title: "인터스텔라",
+        originalTitle: "Interstellar",
+        director: "크리스토퍼 놀란",
+        year: 2014,
+        runtime: "169분",
+        genre: "SF",
+        themes: ["binge", "sensory"],
+        rating: 4.8,
+        tmdbId: 157336,
+        poster: "https://images.unsplash.com/photo-1451187580459-43490279c0fa?auto=format&fit=crop&w=800&q=85",
+        palette: ["#191d2b", "#485478"],
+        headline: "중력과 시간을 가로질러 닿는 인간의 의지",
+        synopsis: "황폐해진 지구를 떠나 인류의 새로운 보금자리를 찾기 위해 웜홀 너머 우주로 향한 탐사대원들의 경이로운 여정.",
+        review: "상대성 이론과 블랙홀이라는 차가운 물리학 법칙 위에 부녀간의 따뜻한 사랑을 얹어낸 걸작입니다. 한스 짐머의 파이프 오르간 선율과 광활한 우주 화면이 어우러져 밤새 정주행해도 시간 가는 줄 모르게 만듭니다.",
+        spoiler: "가르강튀아 블랙홀 내부의 5차원 테서랙트에 도달한 쿠퍼는 딸 머피의 방 책장에 중력 신호를 보내 양자 데이터를 전달합니다. 이 데이터 덕분에 인류는 중력 방정식을 풀고 우주 정거장으로 이주하며, 쿠퍼는 노년이 된 딸 머피와 기적처럼 재회합니다."
+      },
+      {
+        id: 15,
+        featured: false,
+        title: "애프터썬",
+        originalTitle: "Aftersun",
+        director: "샬롯 웰스",
+        year: 2022,
+        runtime: "101분",
+        genre: "드라마",
+        themes: ["rainy", "latenight"],
+        rating: 4.6,
+        tmdbId: 965150,
+        poster: "https://images.unsplash.com/photo-1507502707541-f369a3b18502?auto=format&fit=crop&w=800&q=85",
+        palette: ["#3a5a6b", "#92b3c2"],
+        headline: "캠코더 테이프 너머, 뒤늦게 이해하게 된 아빠의 뒷모습",
+        synopsis: "11살 소피가 젊은 아빠 캘럼과 함께 떠났던 튀르키예 여름휴가. 20년이 흐른 뒤, 성인이 된 소피는 당시 찍은 캠코더 영상을 돌려보며 아빠의 진짜 마음을 마주한다.",
+        review: "찬란한 휴양지의 햇살과 어두운 클럽의 스트로보 조명이 교차하며 기억의 빈틈을 채워갑니다. 영화를 다 보고 난 뒤에도 한참 동안 자리를 뜨지 못하게 만드는 먹먹한 여운이 특징입니다.",
+        spoiler: "캠코더 화면 밖, 어두운 내면의 우울을 홀로 감당하던 캘럼은 공항에서 딸 소피를 배웅하며 캠코더를 끕니다. 그 마지막 인사 이후 캘럼이 부재하게 되었음을 암시하며, 성인이 된 소피가 상상 속 클럽에서 젊은 아빠를 꼭 끌어안는 장면으로 막을 내립니다."
+      },
+      {
+        id: 16,
+        featured: false,
+        title: "8월의 크리스마스",
+        originalTitle: "Christmas in August",
+        director: "허진호",
+        year: 1998,
+        runtime: "97분",
+        genre: "로맨스",
+        themes: ["rainy", "latenight", "warmth"],
+        rating: 4.8,
+        tmdbId: 42362,
+        poster: "https://images.unsplash.com/photo-1470770841072-f978cf4d019e?auto=format&fit=crop&w=800&q=85",
+        palette: ["#4a5d4e", "#9cb0a0"],
+        headline: "유리창 너머 환하게 웃던 그 여름의 초원사진관",
+        synopsis: "시한부 삶을 선고받은 사진관 주인 정원과 주차 단속 요원 다림. 짧은 여름 동안 서로의 일상에 스며든 두 사람의 담백하고 애틋한 사랑.",
+        review: "한국 멜로 영화의 미학을 한 단계 끌어올린 1990년대 고전 명작입니다. 감정을 강요하지 않는 절제된 연출과 자연광의 온기가 세월이 흘러도 바래지 않는 투명한 슬픔을 자아냅니다.",
+        spoiler: "정원이 세상을 떠난 뒤, 사진관 유리창에 붙어 있던 환한 미소의 영정사진과 다림이 남긴 편지가 교차하며 정원이 남긴 조용한 온기가 오래도록 이어짐을 보여줍니다."
+      },
+      {
+        id: 17,
+        featured: false,
+        title: "벌새",
+        originalTitle: "House of Hummingbird",
+        director: "김보라",
+        year: 2018,
+        runtime: "138분",
+        genre: "드라마",
+        themes: ["warmth", "latenight"],
+        rating: 4.8,
+        tmdbId: 543652,
+        poster: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=800&q=85",
+        palette: ["#52483e", "#9e8e7e"],
+        headline: "1994년 서울, 스스로를 구하려 애썼던 14세 은희의 계절",
+        synopsis: "성수대교가 무너지던 해, 중학교 2학년 은희는 가족과 학교 안에서 외로움을 느끼지만 한문 학원 영지 선생님을 만나며 조금씩 세계를 넓혀간다.",
+        review: "작은 날갯짓으로 하루 수백 번 심장을 뛰게 하는 벌새처럼, 위태롭고 찬란했던 사춘기의 미세한 떨림을 섬세하게 포착한 한국 독립영화의 정수입니다.",
+        spoiler: "영지 선생님의 갑작스러운 죽음과 성수대교 붕괴라는 거대한 비극을 겪은 은희는, 무너진 다리 위를 건너는 사람들의 모습을 바라보며 어른이 되어가는 힘겨운 통과 의례를 지나갑니다."
+      },
+      {
+        id: 18,
+        featured: false,
+        title: "밀양",
+        originalTitle: "Secret Sunshine",
+        director: "이창동",
+        year: 2007,
+        runtime: "142분",
+        genre: "드라마",
+        themes: ["rainy", "twist"],
+        rating: 4.7,
+        tmdbId: 21586,
+        poster: "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=800&q=85",
+        palette: ["#3a4742", "#7c9189"],
+        headline: "구원과 용서라는 이름의 햇빛이 내리쬐는 자리",
+        synopsis: "남편을 잃고 아들 준과 함께 남편의 고향 밀양으로 내려온 신애. 그곳에서 마주한 뜻밖의 비극은 그녀의 신념과 삶을 송두리째 흔든다.",
+        review: "인간이 감당할 수 없는 상실 앞에서 종교와 용서가 어떤 얼굴을 하는지 집요하게 묻는 작품입니다. 전도연 배우의 압도적인 연기와 햇빛의 역설이 깊은 울림을 남깁니다.",
+        spoiler: "아들을 유괴해 살해한 범인이 교도소에서 이미 하나님께 용서를 받았다며 평안한 얼굴을 보이자, 신애는 구원의 질서에 격렬히 균열을 일으키며 스스로를 무너뜨립니다."
+      },
+      {
+        id: 19,
+        featured: false,
+        title: "그랜드 부다페스트 호텔",
+        originalTitle: "The Grand Budapest Hotel",
+        director: "웨스 앤더슨",
+        year: 2014,
+        runtime: "99분",
+        genre: "코미디",
+        themes: ["binge", "sensory"],
+        rating: 4.7,
+        tmdbId: 120467,
+        poster: "https://images.unsplash.com/photo-1519681393784-d120267933ba?auto=format&fit=crop&w=800&q=85",
+        palette: ["#6e3b4b", "#d48ca3"],
+        headline: "파스텔 톤 대칭 구도 속에 담긴 낭만과 우정의 연대기",
+        synopsis: "전설적인 호텔 지배인 구스타브와 충직한 로비보이 제로. 한 노부인의 유언장을 둘러싼 유쾌하고 기묘한 추격전이 펼쳐진다.",
+        review: "인형극처럼 정교한 미장센과 위트 넘치는 대사가 어우러진 눈과 귀의 축제입니다. 핑크빛 호텔의 화려함 뒤에 숨겨진 시대적 비극마저 유머와 품격으로 감싸 안습니다.",
+        spoiler: "구스타브는 끝까지 제로를 지키려다 총격으로 생을 마감하고, 호텔을 물려받은 제로는 구스타브가 아끼던 멘델스 케이크 상자를 지키며 스승의 유산을 이어갑니다."
+      },
+      {
+        id: 20,
+        featured: false,
+        title: "히트",
+        originalTitle: "Heat",
+        director: "마이클 만",
+        year: 1995,
+        runtime: "170분",
+        genre: "액션/범죄",
+        themes: ["latenight", "binge", "sensory"],
+        rating: 4.8,
+        tmdbId: 949,
+        poster: "https://images.unsplash.com/photo-1477959858617-67f85cf4f1df?auto=format&fit=crop&w=800&q=85",
+        palette: ["#1e242b", "#4e5d6c"],
+        headline: "LA의 밤거리를 가르는 총성과 두 남자의 숙명적 대화",
+        synopsis: "치밀한 계획으로 범죄를 설계하는 프로 강도 닐 매콜리와 사건을 집요하게 추적하는 베테랑 형사 빈센트 해나. 서로를 이해하는 두 남자의 대결.",
+        review: "도심 한복판에서 울려 퍼지는 실탄 총소리의 음향과 푸른빛 야경이 돋보이는 범죄 액션의 교본입니다. 직업적 숙명 때문에 사랑하는 사람마저 놓쳐야 하는 두 남자의 고독이 진하게 배어 있습니다.",
+        spoiler: "마지막 범죄를 마친 닐은 공항으로 향하던 중 정보원의 배신을 직감하고 되돌아오지만, 활주로 조명 아래에서 해나 형사에게 발각되어 최후를 맞이합니다."
+      },
+      {
+        id: 21,
+        featured: false,
+        title: "블레이드 러너 2049",
+        originalTitle: "Blade Runner 2049",
+        director: "드니 빌뇌브",
+        year: 2017,
+        runtime: "164분",
+        genre: "SF",
+        themes: ["latenight", "sensory"],
+        rating: 4.6,
+        tmdbId: 335984,
+        poster: "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=800&q=85",
+        palette: ["#3b2d22", "#8f694b"],
+        headline: "인공의 기억과 진짜 감정 사이, 인간다움의 경계",
+        synopsis: "인간의 통제를 벗어난 리플리칸트를 쫓는 블레이드 러너 K. 오래된 비밀을 파헤치던 그는 자신이 믿어온 세계의 근간을 뒤흔드는 진실과 마주한다.",
+        review: "로저 디킨스의 촬영과 묵직한 신시사이저 사운드가 한데 뭉쳐 164분을 한 편의 거대한 시청각 시로 빚어냅니다. 어두운 미래 도시에서 피어나는 쓸쓸한 온기가 오래 남습니다.",
+        spoiler: "중상을 입은 K는 릭 데커드를 그의 친딸 애나 스텔린에게 데려다준 뒤, 눈이 내리는 계단에 홀로 누워 조용히 눈을 감으며 진정한 인간적인 희생을 완성합니다."
+      },
+      {
+        id: 22,
+        featured: false,
+        title: "센과 치히로의 행방불명",
+        originalTitle: "Spirited Away",
+        director: "미야자키 하야오",
+        year: 2001,
+        runtime: "125분",
+        genre: "애니메이션",
+        themes: ["warmth", "binge", "sensory"],
+        rating: 4.9,
+        tmdbId: 129,
+        poster: "https://images.unsplash.com/photo-1469474968028-56623f02e42e?auto=format&fit=crop&w=800&q=85",
+        palette: ["#244759", "#6ba3be"],
+        headline: "이름을 빼앗긴 세계에서 스스로를 찾아가는 소녀의 모험",
+        synopsis: "이사 가던 길에 우연히 들어선 신비한 온천장. 돼지로 변해버린 부모님을 구하기 위해 치히로는 이름과 일자리를 얻고 낯선 세계에서 버텨낸다.",
+        review: "손그림 애니메이션이 보여줄 수 있는 상상력과 생명력의 정점입니다. 두려움 앞에서도 묵묵히 자신의 몫을 해내는 치히로의 성장은 나이와 상관없이 큰 용기를 건넵니다.",
+        spoiler: "하쿠의 본래 이름인 '코하쿠 강'을 되찾아준 치히로는, 유바바가 제시한 돼지들 중 부모님이 없음을 정확히 간파해 시험을 통과하고 원래의 세계로 돌아갑니다."
+      },
+      {
+        id: 23,
+        featured: false,
+        title: "판의 미로 - 오필리아와 세 개의 열쇠",
+        originalTitle: "Pan's Labyrinth",
+        director: "기예르모 델 토로",
+        year: 2006,
+        runtime: "118분",
+        genre: "판타지/미스터리",
+        themes: ["twist", "sensory"],
+        rating: 4.6,
+        tmdbId: 1417,
+        poster: "https://images.unsplash.com/photo-1476231682828-37e571bc172f?auto=format&fit=crop&w=800&q=85",
+        palette: ["#2c382b", "#6b8268"],
+        headline: "잔혹한 현실의 숲에서 피어난 가장 슬픈 다크 판타지",
+        synopsis: "스페인 내전 직후, 냉혹한 대위 새아빠를 따라 외딴 숲속 주둔지로 온 소녀 오필리아. 그녀는 미로 속에서 자신을 지하 왕국의 공주라 부르는 요정을 만난다.",
+        review: "총성이 울리는 현실의 폭력과 기괴하고 아름다운 환상의 세계가 선명한 대비를 이룹니다. 불복종과 상상력이 지닌 숭고한 힘을 시적으로 그려낸 작품입니다.",
+        spoiler: "새아빠의 총에 맞아 쓰러진 오필리아는 피를 흘리는 현실 속에서 지하 왕국의 아버지와 어머니가 기다리는 찬란한 궁전으로 돌아가 영원한 안식을 얻습니다."
+      },
+      {
+        id: 24,
+        featured: false,
+        title: "메멘토",
+        originalTitle: "Memento",
+        director: "크리스토퍼 놀란",
+        year: 2000,
+        runtime: "113분",
+        genre: "스릴러",
+        themes: ["twist", "latenight"],
+        rating: 4.7,
+        tmdbId: 77,
+        poster: "https://images.unsplash.com/photo-1444723121867-7a241cacace9?auto=format&fit=crop&w=800&q=85",
+        palette: ["#2b2b2b", "#7a7a7a"],
+        headline: "기억이 지워지는 자리마다 새겨진 문신과 집착의 미로",
+        synopsis: "아내의 죽음 이후 10분 이상 기억을 유지하지 못하는 단기 기억상실증 환자 레너드. 폴라로이드 사진과 메모, 문신에 의지해 범인을 추적한다.",
+        review: "시간의 역순 구성과 흑백·컬러의 교차를 통해 관객 역시 레너드와 같은 혼란과 의심을 체험하게 만드는 영리한 심리 스릴러입니다.",
+        spoiler: "레너드가 찾던 '존 G'는 이미 오래전에 죽었으며, 테디가 레너드를 이용해 범죄를 저지르게 만들어 왔음을 알게 된 레너드는 스스로 테디의 차 번호판을 '존 G'로 적어 파멸의 고리를 반복합니다."
+      },
+      {
+        id: 25,
+        featured: false,
+        title: "어느 가족",
+        originalTitle: "Shoplifters",
+        director: "고레에다 히로카즈",
+        year: 2018,
+        runtime: "121분",
+        genre: "드라마",
+        themes: ["warmth", "rainy"],
+        rating: 4.7,
+        tmdbId: 505192,
+        poster: "https://images.unsplash.com/photo-1516585427167-9f4f9622e030?auto=format&fit=crop&w=800&q=85",
+        palette: ["#4a3f35", "#9c8774"],
+        headline: "피보다 진하게 얽힌 마음들, 가족을 정의하는 방식에 대하여",
+        synopsis: "도쿄의 낡은 집에서 좀도둑질과 연금으로 살아가는 한 가족. 추운 골목에서 떨고 있던 어린 소녀 유리를 데려오면서 이들의 일상에 변화가 찾아온다.",
+        review: "법과 혈연이라는 제도적 틀 바깥에서 서로를 돌보며 살아가는 이들의 체온을 담담하게 비춥니다. 좁은 방 안에서 나누는 웃음과 눈물이 깊은 인간애를 전합니다.",
+        spoiler: "경찰의 수사로 가족의 비밀이 드러나며 모두가 각자의 자리로 흩어지지만, 유리와 쇼타가 남긴 작은 말과 시선 속에 서로를 향한 진심이 여전히 살아 있음을 보여줍니다."
+      },
+      {
+        id: 26,
+        featured: false,
+        title: "프리 솔로",
+        originalTitle: "Free Solo",
+        director: "지미 친, 엘리자베스 차이 바사렐리",
+        year: 2018,
+        runtime: "100분",
+        genre: "다큐멘터리",
+        themes: ["binge", "sensory"],
+        rating: 4.7,
+        tmdbId: 523638,
+        poster: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=800&q=85",
+        palette: ["#3a3632", "#8c7a6b"],
+        headline: "로프도 장비도 없이 900m 암벽을 오르는 인간의 극한",
+        synopsis: "요세미티 국립공원의 거대한 화강암 절벽 '엘 캐피탄'. 안전 장비 없이 오직 맨손과 암벽화로만 등반에 도전하는 알렉스 호놀드의 기록.",
+        review: "단 한 번의 실수도 용납되지 않는 현기증 나는 고도 속에서, 완벽을 향해 스스로를 단련하는 한 인간의 집념과 두려움을 생생하게 담아낸 다큐멘터리입니다.",
+        spoiler: "알렉스 호놀드는 극도의 집중력과 침착함 끝에 엘 캐피탄 프리 솔로 등반에 마침내 성공하며 암벽 정상에 서지만, 그 성취 뒤에도 늘 위험과 공존하는 삶의 무게가 남습니다."
+      },
+      {
+        id: 27,
+        featured: false,
+        title: "미나리",
+        originalTitle: "Minari",
+        director: "정이삭",
+        year: 2020,
+        runtime: "115분",
+        genre: "드라마",
+        themes: ["warmth", "rainy"],
+        rating: 4.6,
+        tmdbId: 615643,
+        poster: "https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=800&q=85",
+        palette: ["#45593c", "#8da67e"],
+        headline: "척박한 땅에서도 제 뿌리를 내리는 미나리처럼",
+        synopsis: "1980년대 미국 아칸소주의 농장으로 이주한 한인 가족. 새로운 희망을 일구려는 아빠 제이콥과 현실의 벽 앞에서 흔들리는 가족들의 이야기.",
+        review: "거창한 성공담 대신 흙먼지와 땀방울, 그리고 외할머니 순자와의 유쾌한 티키타카로 채워진 따뜻한 성장·가족 드라마입니다. 어디서든 다시 자라나는 미나리의 생명력이 마음에 남습니다.",
+        spoiler: "농장 창고가 불타며 모든 노력이 물거품이 될 위기에 처하지만, 가족들은 서로를 탓하기보다 개울가에 심어둔 미나리를 함께 바라보며 다시 시작할 힘을 얻습니다."
+      },
+      {
+        id: 28,
+        featured: false,
+        title: "퍼펙트 데이즈",
+        originalTitle: "Perfect Days",
+        director: "빔 웬더스",
+        year: 2023,
+        runtime: "124분",
+        genre: "드라마",
+        themes: ["latenight", "warmth", "sensory"],
+        rating: 4.8,
+        tmdbId: 1038392,
+        poster: "https://images.unsplash.com/photo-1446776811953-b23d57bd21aa?auto=format&fit=crop&w=800&q=85",
+        palette: ["#2f3e46", "#84a98c"],
+        headline: "반복되는 매일의 루틴 속에서 발견한 가장 완벽한 하루",
+        synopsis: "도쿄의 공중화장실을 청소하며 규칙적인 일상을 살아가는 히라야마. 카세트테이프 음악, 책, 나무 잎새 사이로 스며드는 빛이 그의 하루를 채운다.",
+        review: "분주하게 달려가는 현대인들에게 '지금 여기'의 감각을 되돌려주는 명상 같은 영화입니다. 콤팩트 카세트에서 흘러나오는 올드 팝과 나뭇잎 그림자 '코모레비'가 깊은 평안을 줍니다.",
+        spoiler: "조카 니코와 함께 보낸 짧은 시간 뒤 홀로 남겨진 히라야마는, 다음 날 아침 출근길 차 안에서 카세트 음악과 함께 미소와 눈물이 교차하는 묘한 표정을 지으며 일상을 이어갑니다."
+      },
+      {
+        id: 29,
+        featured: false,
+        title: "위플래쉬",
+        originalTitle: "Whiplash",
+        director: "데이미언 셔젤",
+        year: 2014,
+        runtime: "106분",
+        genre: "음악",
+        themes: ["binge", "sensory"],
+        rating: 4.8,
+        tmdbId: 244786,
+        poster: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=800&q=85",
+        palette: ["#2d2424", "#8c3b3b"],
+        headline: "피와 땀이 흩날리는 스네어 드럼, 광기 어린 완성의 추구",
+        synopsis: "최고의 재즈 드러머를 꿈꾸는 음대 신입생 앤드류. 폭군에 가까운 명교수 플레처를 만나며 한계 너머의 연주를 향해 스스로를 몰아붙인다.",
+        review: "전쟁 영화보다 더 긴장감 넘치는 재즈 합주 시퀀스가 심장을 조여오는 작품입니다. 예술적 완벽함과 인간적 소모 사이의 아슬아슬한 줄타기를 숨 막히게 그려냅니다.",
+        spoiler: "플레처의 함정 속에서도 앤드류는 무대에서 내려오지 않고 'Caravan' 솔로를 폭발시키며 플레처마저 놀라게 만들고, 사제지간의 기묘한 공범 관계 속에서 클라이맥스를 맞이합니다."
+      },
+      {
+        id: 30,
+        featured: false,
+        title: "원스",
+        originalTitle: "Once",
+        director: "존 카니",
+        year: 2006,
+        runtime: "85분",
+        genre: "음악",
+        themes: ["rainy", "latenight"],
+        rating: 4.7,
+        tmdbId: 5723,
+        poster: "https://images.unsplash.com/photo-1510915361894-db8b60106cb1?auto=format&fit=crop&w=800&q=85",
+        palette: ["#3a444d", "#8d9ca8"],
+        headline: "더블린의 거리에서 피어난 두 영혼의 조용한 화음",
+        synopsis: "낮에는 진공청소기를 고치고 밤에는 거리에서 노래하는 남자, 그리고 꽃을 팔며 피아노를 치는 여자. 음악을 매개로 가까워진 두 사람의 짧은 시간.",
+        review: "화려한 세트나 대형 뮤지컬 넘버 대신, 작은 방과 거리에서 울려 퍼지는 통기타와 피아노 선율만으로 깊은 진심을 전하는 소박하고 아름다운 영화입니다.",
+        spoiler: "두 사람은 서로에게 깊은 애정을 품고 있지만 각자의 삶과 가족의 자리로 돌아가기로 선택하며, 마지막에 남자가 여자의 피아노를 선물하며 조용하고 성숙한 이별을 맞습니다."
+      },
+      {
+        id: 31,
+        featured: false,
+        title: "월터의 상상은 현실이 된다",
+        originalTitle: "The Secret Life of Walter Mitty",
+        director: "벤 스틸러",
+        year: 2013,
+        runtime: "114분",
+        genre: "모험/가족",
+        themes: ["warmth", "binge", "sensory"],
+        rating: 4.7,
+        tmdbId: 116745,
+        poster: "https://images.unsplash.com/photo-1506744038136-46273834b3fb?auto=format&fit=crop&w=800&q=85",
+        palette: ["#2c4c5e", "#76a5bd"],
+        headline: "상상 속의 영웅을 넘어, 세상의 끝으로 직접 걸어 나가는 용기",
+        synopsis: "백일몽에 빠지곤 하던 잡지사 사진 관리인 월터. 사라진 표지 사진의 원판을 찾기 위해 그린란드와 아이슬란드, 히말라야로 뜻밖의 여정을 떠난다.",
+        review: "망설임 끝에 한 걸음 내딛는 순간 일상이 모험으로 바뀌는 경쾌한 에너지를 줍니다. 광활한 북유럽 풍광과 따뜻한 시선이 지친 마음을 환기시켜 줍니다.",
+        spoiler: "월터가 찾아 헤매던 '삶의 정수(Quintessence)'가 담긴 25번 필름 속 인물은 바로 묵묵히 자신의 자리를 지키던 월터 자신이었음을 알게 되며 새로운 삶을 시작합니다."
+      },
+      {
+        id: 32,
+        featured: false,
+        title: "라이프 오브 파이",
+        originalTitle: "Life of Pi",
+        director: "이안",
+        year: 2012,
+        runtime: "127분",
+        genre: "모험/가족",
+        themes: ["binge", "sensory"],
+        rating: 4.7,
+        tmdbId: 87827,
+        poster: "https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=800&q=85",
+        palette: ["#1f4959", "#69a6bd"],
+        headline: "거대한 태평양 한가운데, 호랑이와 함께 건넌 생존과 믿음의 항해",
+        synopsis: "동물원을 운영하던 가족과 함께 이민 길에 오른 파이. 난파 사고 이후 작은 구명보트에서 벵골 호랑이 '리처드 파커'와 227일을 표류하게 된다.",
+        review: "밤바다의 발광 플랑크톤과 고래가 튀어 오르는 환상적인 영상미 뒤에, 어떤 이야기를 믿을 것인가라는 철학적 질문을 품고 있는 모험극입니다.",
+        spoiler: "파이는 보험 조사관에게 보트 위의 동물들이 사실은 함께 조난당한 선원들과 어머니, 그리고 극한 상황에서 살아남기 위한 자신의 또 다른 자아였을지도 모른다는 두 번째 이야기를 들려줍니다."
+      },
+      {
+        id: 33,
+        featured: false,
+        title: "조제, 호랑이 그리고 물고기들",
+        originalTitle: "Josee, the Tiger and the Fish",
+        director: "이누도 잇신",
+        year: 2003,
+        runtime: "116분",
+        genre: "로맨스",
+        themes: ["rainy", "latenight"],
+        rating: 4.8,
+        tmdbId: 25369,
+        poster: "https://images.unsplash.com/photo-1518837695005-2083093ee35b?auto=format&fit=crop&w=800&q=85",
+        palette: ["#394b59", "#8ba3b5"],
+        headline: "가장 무서운 것은 혼자 남는 것, 서로의 세계를 스쳐 간 청춘의 기록",
+        synopsis: "다리가 불편해 할머니와 살며 바깥세상을 책과 상상으로만 접하던 조제와 대학생 츠네오. 우연한 만남으로 시작된 서툴고도 깊어지는 관계.",
+        review: "사랑이 언제나 영원한 해피엔딩으로만 귀결되지 않기에 더욱 현실적이고 아릿한 일본 청춘 멜로의 고전입니다. 대사 하나하나가 오래도록 맴돕니다.",
+        spoiler: "현실의 벽과 두려움 앞에서 두 사람은 결국 각자의 길을 가게 되지만, 조제는 츠네오와의 기억을 발판 삼아 전동 휠체어를 타고 세상 밖으로 나아가기로 결심합니다."
+      },
+      {
+        id: 34,
+        featured: false,
+        title: "추격자",
+        originalTitle: "The Chaser",
+        director: "나홍진",
+        year: 2008,
+        runtime: "125분",
+        genre: "스릴러",
+        themes: ["twist", "binge", "latenight"],
+        rating: 4.7,
+        tmdbId: 13855,
+        poster: "https://images.unsplash.com/photo-1480714378408-67cf0d13bc1b?auto=format&fit=crop&w=800&q=85",
+        palette: ["#212121", "#5c5c5c"],
+        headline: "빗속을 달리는 숨 가쁜 추격, 한 걸음씩 엇갈리는 시간의 잔인함",
+        synopsis: "연이어 사라지는 여자들을 쫓는 전직 형사 출신 보도방 업주 중호. 체포된 연쇄살인마 영민의 진술을 단서로 생존자를 찾아 빗속을 달린다.",
+        review: "한국 스릴러의 거친 호흡과 팽팽한 긴장감을 극한까지 끌어올린 작품입니다. 단 몇 분의 차이로 엇갈리는 상황이 관객의 손에 땀을 쥐게 합니다.",
+        spoiler: "중호가 집요하게 추적해 미진의 행방을 찾아내지만, 미진은 이미 영민에 의해 살해된 뒤였고, 분노한 중호는 영민과 마주하며 비극적인 결말을 맞습니다."
+      },
+      {
+        id: 35,
+        featured: false,
+        title: "트루먼 쇼",
+        originalTitle: "The Truman Show",
+        director: "피터 위어",
+        year: 1998,
+        runtime: "103분",
+        genre: "코미디",
+        themes: ["binge", "warmth"],
+        rating: 4.8,
+        tmdbId: 37165,
+        poster: "https://images.unsplash.com/photo-1501785888041-af3ef285b470?auto=format&fit=crop&w=800&q=85",
+        palette: ["#2f557a", "#7da9d1"],
+        headline: "거대한 세트장 바깥을 향해 노를 젓는, 스스로의 삶을 되찾는 여정",
+        synopsis: "태어나서부터 30년간 일거수일투족이 24시간 생중계되는 가상의 섬에 살아온 트루먼. 주변의 미세한 균열을 눈치챈 그는 진실을 찾아 나선다.",
+        review: "유쾌한 설정 속에 미디어와 통제된 삶에 대한 날카로운 통찰을 담은 작품입니다. '굿 애프터눈, 굿 이브닝, 굿 나잇'이라는 인사말이 섬뜩하면서도 뭉클하게 다가옵니다.",
+        spoiler: "바다의 폭풍을 이겨낸 트루먼은 마침내 세트장의 끝인 벽에 도달하고, 창조자 크리스트프의 설득을 뒤로한 채 '미지의 바깥세상'으로 걸어 나가며 방송의 막을 내립니다."
+      },
+      {
+        id: 36,
+        featured: false,
+        title: "뷰티풀 마인드",
+        originalTitle: "A Beautiful Mind",
+        director: "론 하워드",
+        year: 2001,
+        runtime: "135분",
+        genre: "드라마",
+        themes: ["warmth", "twist"],
+        rating: 4.7,
+        tmdbId: 453,
+        poster: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?auto=format&fit=crop&w=800&q=85",
+        palette: ["#3b424c", "#8592a3"],
+        headline: "환상과 현실의 경계에서 사랑의 힘으로 다시 써 내려간 삶의 방정식",
+        synopsis: "천재적인 수학자 존 내쉬가 기밀 암호 해독 임무에 휘말리며 겪는 고뇌와, 그를 끝까지 지켜내는 아내 앨리샤의 헌신적인 사랑 이야기.",
+        review: "지성의 빛과 내면의 균열, 그리고 그 곁을 묵묵히 지키는 사람의 온기가 어우러진 드라마입니다. 스스로 환상을 구별해 내는 내쉬의 내적 투쟁이 깊은 여운을 남깁니다.",
+        spoiler: "내쉬는 찰스, 마시, 파처가 자신의 머릿속에만 존재하는 환각임을 받아들이고, 곁에서 늙지 않는 소녀 마시를 바라보며 '현실의 시간'을 살아가기로 선택합니다."
+      },
+      {
+        id: 37, featured: false, title: '기생충', originalTitle: 'Parasite', director: '봉준호', year: 2019, runtime: '132분', genre: '스릴러', themes: ['twist', 'binge'], rating: 4.9, tmdbId: 496243, poster: "", palette: ['#202a32', '#8c5b48'], headline: '반지하와 대저택, 두 가족의 삶이 뒤엉키며 드러나는 계급의 균열', synopsis: '가난한 기택 가족은 부잣집 박 사장 가족의 집에 한 명씩 취업한다. 완벽하게 서로를 속였다고 생각한 순간, 집 아래 숨겨진 비밀이 모습을 드러낸다.', review: '장르적 재미와 사회적 은유를 한 치의 오차 없이 엮어낸 작품입니다. 웃음이 불편함으로 바뀌는 순간마다 영화의 시선은 더욱 날카로워집니다.', spoiler: '폭우가 쏟아진 밤, 기택 가족이 떠난 집 지하에는 전 가정부의 남편 근세가 숨어 있었고, 생일 파티에서 벌어진 참극 끝에 기택은 지하실에 숨어 살아가게 됩니다.'
+      },
+      {
+        id: 38, featured: false, title: '매드맥스: 분노의 도로', originalTitle: 'Mad Max: Fury Road', director: '조지 밀러', year: 2015, runtime: '120분', genre: '액션', themes: ['binge', 'sensory'], rating: 4.8, tmdbId: 76341, poster: "", palette: ['#8d3d20', '#e4a34b'], headline: '모래폭풍을 가르는 질주, 자유를 향한 폭발적인 탈주', synopsis: '황폐해진 사막에서 독재자 임모탄 조의 지배를 받던 퓨리오사는 사령관의 지위를 버리고 다섯 여인과 함께 탈출한다. 맥스는 뜻하지 않게 그들의 여정에 합류한다.', review: '대사보다 이미지와 리듬으로 밀어붙이는 액션 영화의 정점입니다. 거대한 스케일 속에서도 인물들의 선택과 연대가 선명하게 남습니다.', spoiler: '퓨리오사 일행은 도망쳤던 길을 되돌아가 시타델을 장악하고, 맥스는 군중 속으로 사라지며 각자의 자유를 향한 길을 남깁니다.'
+      },
+      {
+        id: 39, featured: false, title: '겟 아웃', originalTitle: 'Get Out', director: '조던 필', year: 2017, runtime: '104분', genre: '공포', themes: ['twist', 'latenight'], rating: 4.6, tmdbId: 419704, poster: "", palette: ['#172a28', '#668b72'], headline: '친절한 미소 뒤에 감춰진 낯선 공포', synopsis: '흑인 사진작가 크리스는 백인 여자친구 로즈의 가족을 만나러 교외 저택을 방문한다. 가족과 이웃들의 지나치게 친절한 태도는 점점 섬뜩한 의심으로 변한다.', review: '일상의 작은 어긋남을 공포로 증폭시키는 연출이 탁월합니다. 사회적 불안을 장르적 긴장으로 바꾸는 날카로운 풍자가 돋보입니다.', spoiler: '로즈의 가족은 흑인의 신체를 빼앗아 의식을 옮기는 비밀을 유지해 왔고, 크리스는 최면과 납치에서 벗어나 가까스로 탈출합니다.'
+      },
+      {
+        id: 40, featured: false, title: '컨택트', originalTitle: 'Arrival', director: '드니 빌뇌브', year: 2016, runtime: '116분', genre: 'SF', themes: ['sensory', 'rainy'], rating: 4.8, tmdbId: 329865, poster: "", palette: ['#263b50', '#9ab5bd'], headline: '언어를 이해하는 순간, 시간의 의미가 달라진다', synopsis: '정체를 알 수 없는 비행 물체가 세계 곳곳에 나타나자 언어학자 루이스는 외계 존재와 소통하는 임무를 맡는다. 그녀는 그들의 언어 속에서 시간에 대한 새로운 감각을 발견한다.', review: '거대한 우주적 설정을 한 사람의 기억과 선택에 대한 이야기로 응축합니다. 차분한 사운드와 이미지가 오래도록 여운을 남깁니다.', spoiler: '루이스가 경험한 딸의 기억은 미래의 일이었으며, 그녀는 그 시간을 알고도 이언과 함께할 삶을 선택합니다.'
+      },
+      {
+        id: 41, featured: false, title: '그랜드 부다페스트 호텔', originalTitle: 'The Grand Budapest Hotel', director: '웨스 앤더슨', year: 2014, runtime: '99분', genre: '코미디', themes: ['warmth', 'binge'], rating: 4.7, tmdbId: 120467, poster: "", palette: ['#9b4d65', '#e7a9a8'], headline: '분홍빛 호텔에 깃든 우아하고 기묘한 모험', synopsis: '전설적인 호텔 지배인 구스타브와 로비 보이 제로는 한 귀족의 죽음 이후 유산을 둘러싼 소동에 휘말린다.', review: '정교한 미장센과 빠른 대사, 엉뚱한 유머가 한 폭의 그림처럼 펼쳐집니다. 우아함 속에 사라져가는 시대에 대한 애틋함이 숨어 있습니다.', spoiler: '구스타브는 누명을 벗으려는 여정 끝에 비극을 맞고, 제로는 그가 남긴 호텔과 기억을 지켜냅니다.'
+      },
+      {
+        id: 42, featured: false, title: '위플래쉬', originalTitle: 'Whiplash', director: '데이미언 셔젤', year: 2014, runtime: '106분', genre: '음악', themes: ['binge', 'sensory'], rating: 4.7, tmdbId: 244786, poster: "", palette: ['#211d25', '#a34d36'], headline: '완벽을 향한 드럼 비트, 한계와 집착의 충돌', synopsis: '최고의 재즈 드러머를 꿈꾸는 앤드류는 폭압적인 지도자 플레처의 밴드에 들어간다. 인정받고 싶은 욕망은 두 사람을 극한의 대결로 몰아간다.', review: '음악이 긴장감 그 자체가 되는 강렬한 작품입니다. 성공을 향한 열망과 파괴적인 교육 방식 사이에서 관객에게 불편한 질문을 던집니다.', spoiler: '무대에서 앤드류는 플레처의 함정을 역이용해 즉흥 연주를 시작하고, 플레처는 결국 그의 연주에 호응하며 둘만의 격렬한 합주가 이어집니다.'
+      },
+      {
+        id: 43, featured: false, title: '1917', originalTitle: '1917', director: '샘 멘데스', year: 2019, runtime: '119분', genre: '전쟁', themes: ['sensory', 'binge'], rating: 4.6, tmdbId: 530915, poster: "", palette: ['#34483a', '#a7a17b'], headline: '멈출 수 없는 한 번의 여정, 전장의 시간을 통과하다', synopsis: '두 영국 병사는 함정에 빠질 부대에 공격 중지 명령을 전달하기 위해 적진을 가로지르는 임무를 맡는다.', review: '롱테이크처럼 이어지는 촬영이 전장의 혼란과 긴박함을 생생하게 전달합니다. 영웅담보다 한 사람을 살리려는 임무의 무게에 집중합니다.', spoiler: '스코필드는 수많은 위험을 지나 명령을 전달하고, 전우의 형제에게 그의 마지막 순간을 전합니다.'
+      },
+      {
+        id: 44, featured: false, title: '머니볼', originalTitle: 'Moneyball', director: '베넷 밀러', year: 2011, runtime: '133분', genre: '스포츠', themes: ['binge', 'warmth'], rating: 4.5, tmdbId: 60308, poster: "", palette: ['#25433e', '#b7a36c'], headline: '숫자로 야구의 상식을 뒤집으려는 도전', synopsis: '재정이 부족한 오클랜드 애슬레틱스의 단장 빌리 빈은 통계 분석을 바탕으로 기존 스카우팅과 다른 방식으로 팀을 꾸린다.', review: '스포츠의 승패뿐 아니라 익숙한 관습을 의심하는 태도와 팀을 만드는 사람들의 이야기를 담백하게 보여줍니다.', spoiler: '빌리는 제안을 거절하고 오클랜드에 남지만, 그의 데이터 중심 운영 방식은 야구계의 변화를 이끕니다.'
+      },
+      {
+        id: 45, featured: false, title: '센과 치히로의 행방불명', originalTitle: 'Spirited Away', director: '미야자키 하야오', year: 2001, runtime: '125분', genre: '판타지', themes: ['warmth', 'sensory'], rating: 4.9, tmdbId: 129, poster: "", palette: ['#315c59', '#a7c4a2'], headline: '이름을 잃은 소녀가 신들의 세계에서 자신을 찾아가는 이야기', synopsis: '이사 중 낯선 터널에 들어선 치히로는 부모가 돼지로 변한 뒤 신들의 온천장에서 일하게 된다. 살아남기 위해 자신의 이름과 기억을 지켜야 한다.', review: '기묘한 상상력으로 가득한 세계 안에서 성장과 노동, 기억의 의미를 섬세하게 그려냅니다. 낯선 세계의 풍경 하나하나가 오래도록 기억에 남습니다.', spoiler: '치히로는 하쿠의 진짜 이름을 기억해내고 부모를 구한 뒤, 뒤돌아보지 말라는 약속을 지키며 터널을 빠져나옵니다.'
+      },
+      {
+        id: 46, featured: false, title: '문라이트', originalTitle: 'Moonlight', director: '배리 젠킨스', year: 2016, runtime: '111분', genre: '퀴어/독립영화', themes: ['rainy', 'latenight'], rating: 4.6, tmdbId: 376867, poster: "", palette: ['#173e59', '#6d6794'], headline: '세 시절의 초상, 파도처럼 밀려오는 정체성과 사랑', synopsis: '마이애미에서 자란 샤이론의 삶을 어린 시절, 청소년기, 성인기로 나누어 따라간다. 그는 주변의 폭력과 고립 속에서 자신을 이해하려 애쓴다.', review: '빛과 색, 침묵을 통해 인물의 내면을 표현하는 섬세한 성장 영화입니다. 말로 다 하지 못한 감정이 화면의 여백에 깊게 남습니다.', spoiler: '성인이 된 샤이론은 어린 시절 유일하게 자신을 이해했던 케빈을 다시 만나고, 오랜 시간 감춰온 마음을 조심스럽게 드러냅니다.'
+      },
+      {
+        id: 47, featured: false, title: '더 랍스터', originalTitle: 'The Lobster', director: '요르고스 란티모스', year: 2015, runtime: '119분', genre: '블랙코미디', themes: ['twist', 'latenight'], rating: 4.4, tmdbId: 254302, poster: "", palette: ['#34433a', '#9caa8c'], headline: '사랑을 강요하는 사회, 혼자가 될 자유를 묻다', synopsis: '커플이 되어야만 살아갈 수 있는 사회에서 데이비드는 정해진 기간 안에 짝을 찾지 못하면 동물로 변해야 한다.', review: '기괴한 규칙을 무표정하게 밀어붙이며 관계와 사회적 규범을 풍자합니다. 낯선 설정이 오히려 현실의 압박을 선명하게 드러냅니다.', spoiler: '데이비드는 사랑하는 사람과 함께하기 위해 스스로 눈을 멀게 할지 고민하며 식당 화장실에 들어갑니다.'
+      },
+      {
+        id: 48, featured: false, title: '타오르는 여인의 초상', originalTitle: 'Portrait of a Lady on Fire', director: '셀린 시아마', year: 2019, runtime: '122분', genre: '로맨스', themes: ['rainy', 'sensory'], rating: 4.8, tmdbId: 531428, poster: "", palette: ['#3e4a59', '#bd7657'], headline: '바라보는 순간마다 새겨지는 짧고 선명한 사랑', synopsis: '화가 마리안느는 결혼 초상화를 그리기 위해 외딴 섬의 저택에 머문다. 모델이 되기를 거부하는 엘로이즈를 관찰하던 두 사람은 서로를 깊이 이해하게 된다.', review: '시선과 침묵, 불꽃의 이미지로 사랑의 시간을 그려냅니다. 짧은 순간이 영원한 기억으로 남는 과정을 절제된 아름다움으로 담았습니다.', spoiler: '두 사람은 헤어진 뒤에도 음악과 그림을 통해 서로의 기억을 간직하며, 마지막 장면은 엘로이즈가 음악을 듣는 얼굴을 오래 비춥니다.'
+      },
+      {
+        id: 49, featured: false, title: '미나리', originalTitle: 'Minari', director: '정이삭', year: 2020, runtime: '115분', genre: '가족', themes: ['warmth', 'rainy'], rating: 4.6, tmdbId: 615643, poster: "", palette: ['#596347', '#c5a36d'], headline: '낯선 땅에 뿌리내리려는 한 가족의 작은 희망', synopsis: '1980년대 미국 아칸소로 이주한 한국인 가족은 농장을 일구며 새로운 삶을 시작한다. 할머니 순자가 합류하면서 가족의 일상에는 예상치 못한 변화가 찾아온다.', review: '거창한 성공담 대신 가족 사이의 다정함과 갈등, 살아가는 힘을 담담하게 포착합니다. 작고 평범한 장면들이 깊은 울림을 만듭니다.', spoiler: '화재로 농작물 창고를 잃은 뒤에도 가족은 다시 일상을 이어가고, 데이빗과 할머니는 개울가에서 미나리를 수확합니다.'
+      },
+      {
+        id: 50, featured: false, title: '플로리다 프로젝트', originalTitle: 'The Florida Project', director: '션 베이커', year: 2017, runtime: '111분', genre: '독립영화', themes: ['warmth', 'latenight'], rating: 4.5, tmdbId: 394117, poster: "", palette: ['#6e4a8a', '#e7a36e'], headline: '테마파크 그림자 아래, 아이들의 여름은 계속된다', synopsis: '디즈니월드 인근 모텔에서 엄마와 사는 여섯 살 무니는 친구들과 장난을 치며 여름을 보낸다. 어른들의 불안정한 현실은 아이들의 놀이와 교차한다.', review: '선명한 색채와 아이의 시선을 통해 빈곤과 돌봄의 문제를 바라봅니다. 비극을 과장하지 않으면서도 마지막 장면의 감정은 강렬합니다.', spoiler: '모텔에서 쫓겨날 위기에 놓인 무니는 친구와 함께 디즈니월드 안으로 달려가며 현실을 잠시 벗어납니다.'
+      },
+      {
+        id: 51, featured: false, title: '아폴로 13', originalTitle: 'Apollo 13', director: '론 하워드', year: 1995, runtime: '140분', genre: '재난', themes: ['binge', 'sensory'], rating: 4.5, tmdbId: 568, poster: "", palette: ['#1e344d', '#8197ad'], headline: '귀환 불가능의 위기, 지상과 우주가 함께한 생존 작전', synopsis: '달 탐사 임무 중 폭발 사고가 발생해 우주비행사 세 명의 귀환이 위태로워진다. 지상의 관제팀은 제한된 자원으로 해결책을 찾아야 한다.', review: '실제 우주 임무의 긴박함을 정교한 기술 묘사와 인물들의 협업으로 전달합니다. 위기 속에서 침착하게 문제를 해결하는 과정이 큰 감동을 줍니다.', spoiler: '우주비행사들은 달 착륙을 포기하고 지구 귀환에 집중하며, 관제팀과 함께 무사히 태평양에 착수합니다.'
+      },
+      {
+        id: 52, featured: false, title: '서부전선 이상 없다', originalTitle: 'All Quiet on the Western Front', director: '에드바르트 베르거', year: 2022, runtime: '147분', genre: '전쟁', themes: ['sensory', 'latenight'], rating: 4.5, tmdbId: 49046, poster: "", palette: ['#343d3b', '#8c755d'], headline: '전쟁의 낭만이 사라진 자리, 참호 속 청춘의 비극', synopsis: '젊은 독일 병사 파울은 친구들과 함께 전쟁에 자원하지만, 서부전선의 참호에서 전쟁의 참혹한 현실을 마주한다.', review: '전쟁을 영웅담으로 포장하지 않고, 반복되는 폭력과 인간성의 붕괴를 압도적인 이미지로 보여줍니다.', spoiler: '휴전이 발효되기 직전 마지막 공격이 이어지고, 파울은 전쟁이 끝나기 바로 전에 목숨을 잃습니다.'
+      }
+    ];
+
+    // 상태 관리
+    let movies = [];
+    let bookmarks = [];
+    let currentModalMovieId = null;
+    let state = {
+      search: "",
+      theme: "all",
+      genre: "전체",
+      minRating: 0,
+      sort: "featured",
+      onlyBookmarked: false
+    };
+
+    // 초기화
+    document.addEventListener("DOMContentLoaded", () => {
+      loadMoviesFromStorage();
+      loadBookmarksFromStorage();
+      loadSavedApiKey();
+      bindEvents();
+      updateBookmarkUI();
+      renderAll();
+    });
+
+    function loadMoviesFromStorage() {
+      const saved = localStorage.getItem("geukjang_movies_v3");
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          // 기존에 저장한 개인 큐레이션은 유지하고, 새 버전의 기본 영화만 추가합니다.
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            const existingIds = new Set(parsed.map(movie => movie.id));
+            movies = [...parsed, ...INITIAL_MOVIES.filter(movie => !existingIds.has(movie.id))];
+          } else {
+            movies = [...INITIAL_MOVIES];
+          }
+        } catch (e) {
+          movies = [...INITIAL_MOVIES];
+        }
+      } else {
+        movies = [...INITIAL_MOVIES];
+      }
+    }
+
+    function saveMoviesToStorage() {
+      localStorage.setItem("geukjang_movies_v3", JSON.stringify(movies));
+    }
+
+    function loadBookmarksFromStorage() {
+      const saved = localStorage.getItem("geukjang_bookmarks_v1");
+      if (saved) {
+        try {
+          bookmarks = JSON.parse(saved);
+        } catch (e) {
+          bookmarks = [];
+        }
+      }
+    }
+
+    function saveBookmarksToStorage() {
+      localStorage.setItem("geukjang_bookmarks_v1", JSON.stringify(bookmarks));
+    }
+
+    function loadSavedApiKey() {
+      const key = localStorage.getItem("geukjang_tmdb_key");
+      if (key) {
+        document.getElementById("tmdb-api-key").value = key;
+      }
+    }
+
+    // 북마크 토글 및 UI 동기화
+    function toggleBookmark(movieId, event) {
+      if (event) event.stopPropagation();
+      const idx = bookmarks.indexOf(movieId);
+      const movie = movies.find((m) => m.id === movieId);
+      if (idx > -1) {
+        bookmarks.splice(idx, 1);
+        showToast(`'${movie ? movie.title : "영화"}'을(를) 찜 목록에서 뺐습니다.`);
+      } else {
+        bookmarks.push(movieId);
+        showToast(`'${movie ? movie.title : "영화"}'을(를) 찜 목록에 담았습니다.`);
+      }
+      saveBookmarksToStorage();
+      updateBookmarkUI();
+      if (currentModalMovieId === movieId) {
+        syncModalBookmarkButton(movieId);
+      }
+      renderGrid();
+    }
+
+    function toggleBookmarkFromModal() {
+      if (currentModalMovieId !== null) {
+        toggleBookmark(currentModalMovieId);
+      }
+    }
+
+    function syncModalBookmarkButton(movieId) {
+      const isBookmarked = bookmarks.includes(movieId);
+      const heartEl = document.getElementById("modal-bookmark-heart");
+      const labelEl = document.getElementById("modal-bookmark-label");
+      const btnEl = document.getElementById("modal-bookmark-btn");
+      if (!heartEl || !labelEl || !btnEl) return;
+
+      heartEl.textContent = isBookmarked ? "♥" : "♡";
+      labelEl.textContent = isBookmarked ? "찜 완료" : "찜하기";
+      btnEl.classList.toggle("bg-ink", isBookmarked);
+      btnEl.classList.toggle("text-white", isBookmarked);
+      btnEl.classList.toggle("bg-offwhite", !isBookmarked);
+    }
+
+    function toggleBookmarkFilter() {
+      state.onlyBookmarked = !state.onlyBookmarked;
+      updateBookmarkUI();
+      renderGrid();
+    }
+
+    function updateBookmarkUI() {
+      const countEl = document.getElementById("bookmark-count");
+      const iconEl = document.getElementById("bookmark-icon");
+      const btnEl = document.getElementById("bookmark-filter-btn");
+
+      countEl.textContent = bookmarks.length;
+      iconEl.textContent = bookmarks.length > 0 ? "♥" : "♡";
+
+      if (state.onlyBookmarked) {
+        btnEl.classList.remove("bg-offwhite", "text-ink");
+        btnEl.classList.add("bg-ink", "text-white");
+      } else {
+        btnEl.classList.remove("bg-ink", "text-white");
+        btnEl.classList.add("bg-offwhite", "text-ink");
+      }
+    }
+
+    // 오늘의 추천 뽑기 (에디터 픽 랜덤 변경)
+    function pickRandomHero() {
+      if (movies.length === 0) return;
+      const currentHero = movies.find((m) => m.featured) || movies[0];
+      const candidates = movies.length > 1 ? movies.filter((m) => m.id !== currentHero.id) : movies;
+      const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+
+      movies.forEach((m) => {
+        m.featured = m.id === chosen.id;
+      });
+      saveMoviesToStorage();
+      renderHero();
+      showToast(`오늘의 에디터 픽이 ‘${chosen.title}’으로 바뀌었습니다.`);
+    }
+
+    // 이벤트 바인딩
+    function bindEvents() {
+      const searchInput = document.getElementById("search-input");
+      const clearBtn = document.getElementById("clear-search-btn");
+      searchInput.addEventListener("input", (e) => {
+        state.search = e.target.value.trim().toLowerCase();
+        clearBtn.classList.toggle("hidden", !state.search);
+        renderGrid();
+      });
+
+      document.querySelectorAll(".theme-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.theme = btn.dataset.theme;
+          document.querySelectorAll(".theme-btn").forEach((b) => {
+            b.classList.remove("bg-ink", "text-white");
+            b.classList.add("bg-offwhite", "text-ink");
+          });
+          btn.classList.remove("bg-offwhite", "text-ink");
+          btn.classList.add("bg-ink", "text-white");
+          renderGrid();
+        });
+      });
+
+      document.querySelectorAll(".genre-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          state.genre = btn.dataset.genre;
+          document.querySelectorAll(".genre-btn").forEach((b) => {
+            b.classList.remove("bg-ink", "text-white");
+            b.classList.add("text-muted");
+          });
+          btn.classList.remove("text-muted");
+          btn.classList.add("bg-ink", "text-white");
+          renderGrid();
+        });
+      });
+
+      document.getElementById("sort-select").addEventListener("change", (e) => {
+        state.sort = e.target.value;
+        renderGrid();
+      });
+
+      document.getElementById("rating-filter").addEventListener("change", (e) => {
+        state.minRating = parseFloat(e.target.value) || 0;
+        renderGrid();
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          closeDetailModal();
+          closeEditorModal();
+        }
+      });
+
+      document.getElementById("detail-modal").addEventListener("click", (e) => {
+        if (e.target.id === "detail-modal") closeDetailModal();
+      });
+      document.getElementById("editor-modal").addEventListener("click", (e) => {
+        if (e.target.id === "editor-modal") closeEditorModal();
+      });
+    }
+
+    function clearSearch() {
+      const searchInput = document.getElementById("search-input");
+      searchInput.value = "";
+      state.search = "";
+      document.getElementById("clear-search-btn").classList.add("hidden");
+      renderGrid();
+    }
+
+    function resetFilters(e) {
+      if (e) e.preventDefault();
+      state = {
+        search: "",
+        theme: "all",
+        genre: "전체",
+        minRating: 0,
+        sort: "featured",
+        onlyBookmarked: false
+      };
+      document.getElementById("search-input").value = "";
+      document.getElementById("clear-search-btn").classList.add("hidden");
+      document.getElementById("rating-filter").value = "0";
+      document.getElementById("sort-select").value = "featured";
+      updateBookmarkUI();
+
+      document.querySelectorAll(".theme-btn").forEach((b) => {
+        const isAll = b.dataset.theme === "all";
+        b.classList.toggle("bg-ink", isAll);
+        b.classList.toggle("text-white", isAll);
+        b.classList.toggle("bg-offwhite", !isAll);
+        b.classList.toggle("text-ink", !isAll);
+      });
+
+      document.querySelectorAll(".genre-btn").forEach((b) => {
+        const isAll = b.dataset.genre === "전체";
+        b.classList.toggle("bg-ink", isAll);
+        b.classList.toggle("text-white", isAll);
+        b.classList.toggle("text-muted", !isAll);
+      });
+
+      renderGrid();
+    }
+
+    // 전체 렌더링
+    function renderAll() {
+      renderHero();
+      renderGrid();
+    }
+
+    // 포스터 fallback 이미지 생성기
+    function getFallbackPoster(title, palette = ["#2b2b2b", "#555555"]) {
+      const encoded = encodeURIComponent(title);
+      return `https://placehold.co/600x800/${palette[0].replace("#","")}/FFFFFF?text=${encoded}`;
+    }
+
+    // 현재 필터 및 정렬 조건이 적용된 영화 목록 반환
+    function getFilteredMovies() {
+      const filtered = movies.filter((m) => {
+        const matchesSearch =
+          !state.search ||
+          m.title.toLowerCase().includes(state.search) ||
+          (m.originalTitle && m.originalTitle.toLowerCase().includes(state.search)) ||
+          m.director.toLowerCase().includes(state.search) ||
+          m.headline.toLowerCase().includes(state.search) ||
+          m.review.toLowerCase().includes(state.search);
+
+        const matchesTheme =
+          state.theme === "all" || (m.themes && m.themes.includes(state.theme));
+
+        const matchesGenre =
+          state.genre === "전체" || m.genre === state.genre;
+
+        const matchesRating =
+          m.rating >= state.minRating;
+
+        const matchesBookmark =
+          !state.onlyBookmarked || bookmarks.includes(m.id);
+
+        return matchesSearch && matchesTheme && matchesGenre && matchesRating && matchesBookmark;
+      });
+
+      const sorted = [...filtered];
+      if (state.sort === "rating") {
+        sorted.sort((a, b) => b.rating - a.rating || b.year - a.year);
+      } else if (state.sort === "latest") {
+        sorted.sort((a, b) => b.year - a.year || b.id - a.id);
+      } else if (state.sort === "title") {
+        sorted.sort((a, b) => a.title.localeCompare(b.title, "ko"));
+      }
+      return sorted;
+    }
+
+    // 영화별 색상과 제목만으로 구성하는 미니멀 시네마 포스터
+    function escapePosterText(value) {
+      return String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[ch]));
+    }
+    function posterArt(movie) {
+      const palette = Array.isArray(movie.palette) ? movie.palette : ["#26364a", "#718494"];
+      const a = /^#[0-9a-f]{6}$/i.test(palette[0] || "") ? palette[0] : "#26364a";
+      const b = /^#[0-9a-f]{6}$/i.test(palette[1] || "") ? palette[1] : "#718494";
+      return `<div class="poster-art" style="--poster-a:${a};--poster-b:${b}" role="img" aria-label="${escapePosterText(movie.title)} 미니멀 영화 포스터">
+        <span class="poster-kicker">PERSONAL CINEMA · ${escapePosterText(movie.year || "FILM")}</span>
+        <span class="poster-stamp">${escapePosterText(movie.genre || "CINEMA")}</span>
+        <div><div class="poster-title">${escapePosterText(movie.title)}</div><div class="poster-meta">${escapePosterText(movie.originalTitle || movie.director || "A FILM TO REMEMBER")}</div></div>
+      </div>`;
+    }
+
+    // 2. 오늘의 에디터 픽 (Hero Section): 영화 제목을 크게 강조하고 포스터는 간결하게 배치
+    function renderHero() {
+      const heroMovie = movies.find((m) => m.featured) || movies[0];
+      if (!heroMovie) return;
+
+      const heroCard = document.getElementById("hero-card");
+      const fallbackUrl = getFallbackPoster(heroMovie.title, heroMovie.palette);
+      const isBookmarked = bookmarks.includes(heroMovie.id);
+
+      heroCard.innerHTML = `
+        <div class="lg:col-span-4">
+          <div onclick="openDetailModal(${heroMovie.id})" class="cursor-pointer aspect-[3/4] lg:aspect-[3/4] max-w-xs lg:max-w-[260px] mx-auto rounded-xl overflow-hidden border border-borderline bg-white shadow-xs">
+            ${posterArt(heroMovie)}
+          </div>
+        </div>
+
+        <div class="lg:col-span-8 space-y-4">
+          <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
+            <span class="px-2.5 py-1 rounded-md bg-white border border-borderline font-medium text-ink">${heroMovie.genre}</span>
+            <span>${heroMovie.year}</span>
+            <span>·</span>
+            <span>감독 ${heroMovie.director}</span>
+            <span>·</span>
+            <span class="font-semibold text-ink">★ ${heroMovie.rating.toFixed(1)}</span>
+          </div>
+
+          <div>
+            <h2 onclick="openDetailModal(${heroMovie.id})" class="cursor-pointer font-serif text-3xl sm:text-4xl lg:text-[2.75rem] font-black tracking-tight leading-[1.18] text-ink hover:text-accent transition">
+              ${heroMovie.title}
+            </h2>
+            ${heroMovie.originalTitle ? `<p class="text-xs sm:text-sm text-muted mt-1.5 tracking-wide">${heroMovie.originalTitle}</p>` : ""}
+          </div>
+
+          <p class="font-serif text-base sm:text-lg font-semibold text-ink/90 leading-snug">
+            “${heroMovie.headline}”
+          </p>
+
+          <p class="text-sm sm:text-base text-muted leading-relaxed line-clamp-3">
+            ${heroMovie.review}
+          </p>
+
+          <div class="pt-2 flex flex-wrap items-center gap-3">
+            <button onclick="openDetailModal(${heroMovie.id})" class="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-ink text-white text-sm font-medium hover:bg-neutral-800 transition shadow-xs">
+              <span>상세 큐레이션 읽기</span>
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"/>
+              </svg>
+            </button>
+            <button onclick="toggleBookmark(${heroMovie.id}, event)" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-borderline bg-white text-ink text-sm font-medium hover:border-ink transition">
+              <span class="text-accent">${isBookmarked ? "♥" : "♡"}</span>
+              <span>${isBookmarked ? "찜 완료" : "찜하기"}</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // 3. 필터링된 매거진 그리드 렌더링: 단순한 포스터 + 큰 영화 제목 중심 레이아웃
+    function renderGrid() {
+      const grid = document.getElementById("movie-grid");
+      const emptyState = document.getElementById("empty-state");
+      const countEl = document.getElementById("movie-count");
+
+      const filtered = getFilteredMovies();
+      countEl.textContent = filtered.length;
+
+      if (filtered.length === 0) {
+        grid.innerHTML = "";
+        emptyState.classList.remove("hidden");
+        return;
+      }
+
+      emptyState.classList.add("hidden");
+      grid.innerHTML = filtered
+        .map((movie) => {
+          const fallbackUrl = getFallbackPoster(movie.title, movie.palette);
+          const isBookmarked = bookmarks.includes(movie.id);
+          return `
+            <article onclick="openDetailModal(${movie.id})" class="magazine-card group cursor-pointer flex flex-col border-b border-borderline/70 pb-7">
+              <!-- 단순화된 포스터 프레임 (오버레이 배지 제거, 깔끔한 사진 프레임만 유지) -->
+              <div class="poster-frame aspect-[3/4] rounded-xl overflow-hidden bg-offwhite border border-borderline mb-4">
+                ${posterArt(movie)}
+              </div>
+
+              <!-- 메타 정보 및 최소한의 찜 액션 -->
+              <div class="flex items-center justify-between gap-2 text-xs text-muted mb-2">
+                <div class="flex items-center gap-1.5 min-w-0 truncate">
+                  <span class="font-semibold text-accent">${movie.genre}</span>
+                  <span>·</span>
+                  <span>${movie.year}</span>
+                  <span>·</span>
+                  <span class="truncate">${movie.director}</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="font-semibold text-ink">★ ${movie.rating.toFixed(1)}</span>
+                  <button
+                    type="button"
+                    onclick="toggleBookmark(${movie.id}, event)"
+                    aria-label="찜하기"
+                    class="px-1.5 py-0.5 rounded-md hover:bg-offwhite transition"
+                  >
+                    <span class="text-sm ${isBookmarked ? "text-accent" : "text-muted"}">${isBookmarked ? "♥" : "♡"}</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 강조된 영화 제목 (메인 헤딩) -->
+              <h3 class="font-serif text-2xl font-extrabold tracking-tight text-ink group-hover:text-accent transition leading-tight mb-1.5">
+                ${movie.title}
+              </h3>
+
+              <!-- 큐레이션 부제 -->
+              <p class="text-xs font-medium text-ink/75 mb-2.5 line-clamp-1">
+                “${movie.headline}”
+              </p>
+
+              <!-- 짧은 리뷰 발췌 -->
+              <p class="text-sm text-muted leading-relaxed line-clamp-2">
+                ${movie.review}
+              </p>
+            </article>
+          `;
+        })
+        .join("");
+    }
+
+    // 4. 상세 아티클 모달 열기 (큰 제목 강조 + 스포일러 가리기 토글 + 이전/다음 영화 넘기기)
+    function openDetailModal(movieId) {
+      const movie = movies.find((m) => m.id === movieId);
+      if (!movie) return;
+
+      currentModalMovieId = movie.id;
+      syncModalBookmarkButton(movie.id);
+
+      const modal = document.getElementById("detail-modal");
+      const body = document.getElementById("detail-modal-body");
+      const badge = document.getElementById("modal-category-badge");
+      const fallbackUrl = getFallbackPoster(movie.title, movie.palette);
+
+      badge.textContent = `${movie.genre} 큐레이션 · ${movie.year}`;
+
+      body.innerHTML = `
+        <!-- 상단 영화 프로필 헤더: 큰 제목과 메타 중심 -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-6 items-start">
+          <div class="sm:col-span-4">
+            <div class="aspect-[3/4] sm:aspect-[3/4] rounded-xl overflow-hidden border border-borderline bg-offwhite">
+              ${posterArt(movie)}
+            </div>
+          </div>
+
+          <div class="sm:col-span-8 space-y-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="px-2.5 py-1 rounded-md bg-offwhite border border-borderline text-xs font-semibold text-ink">
+                ★ ${movie.rating.toFixed(1)} / 5.0
+              </span>
+              <span class="px-2.5 py-1 rounded-md bg-offwhite text-xs text-muted">${movie.genre}</span>
+              ${movie.tmdbId ? `<span class="px-2.5 py-1 rounded-md bg-emerald-50 text-emerald-700 text-xs font-medium">TMDB #${movie.tmdbId}</span>` : ""}
+            </div>
+
+            <div>
+              <h2 class="font-serif text-3xl sm:text-4xl font-black tracking-tight text-ink leading-tight">${movie.title}</h2>
+              ${movie.originalTitle ? `<p class="text-sm text-muted mt-1.5">${movie.originalTitle}</p>` : ""}
+            </div>
+
+            <dl class="grid grid-cols-2 gap-y-2 text-xs border-y border-borderline py-3">
+              <div>
+                <dt class="text-muted">감독</dt>
+                <dd class="font-medium text-ink mt-0.5">${movie.director}</dd>
+              </div>
+              <div>
+                <dt class="text-muted">개봉 · 러닝타임</dt>
+                <dd class="font-medium text-ink mt-0.5">${movie.year}년 ${movie.runtime ? `· ${movie.runtime}` : ""}</dd>
+              </div>
+            </dl>
+
+            <blockquote class="font-serif text-base sm:text-lg font-semibold text-ink border-l-2 border-accent pl-3.5 py-0.5">
+              “${movie.headline}”
+            </blockquote>
+          </div>
+        </div>
+
+        <!-- 기본 줄거리 (스포일러 없음) -->
+        <section class="space-y-2.5">
+          <h3 class="text-xs font-bold tracking-wider uppercase text-muted">SYNOPSIS · 줄거리</h3>
+          <p class="text-sm sm:text-base text-ink/90 leading-relaxed bg-offwhite p-5 rounded-xl border border-borderline">
+            ${movie.synopsis || movie.review}
+          </p>
+        </section>
+
+        <!-- 에디터 큐레이션 노트 -->
+        <section class="space-y-2.5">
+          <h3 class="text-xs font-bold tracking-wider uppercase text-muted">CURATOR'S NOTE · 극장의 시선</h3>
+          <p class="text-sm sm:text-base text-ink leading-loose whitespace-pre-line">
+            ${movie.review}
+          </p>
+        </section>
+
+        <!-- 결말 및 핵심 스포일러 섹션 -->
+        ${movie.spoiler ? `
+          <section class="pt-2">
+            <div class="rounded-2xl border border-borderline bg-offwhite p-5 sm:p-6 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-accent text-sm">●</span>
+                  <h3 class="text-sm font-bold text-ink">결말 및 핵심 스포일러</h3>
+                </div>
+                <button
+                  id="spoiler-toggle-btn"
+                  onclick="toggleSpoiler()"
+                  class="text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-ink text-white hover:bg-neutral-800 transition"
+                >
+                  결말 스포일러 보기
+                </button>
+              </div>
+
+              <div class="relative">
+                <p id="spoiler-content" class="spoiler-blur text-sm text-ink/90 leading-relaxed pt-1">
+                  ${movie.spoiler}
+                </p>
+              </div>
+            </div>
+          </section>
+        ` : ""}
+      `;
+
+      // 이전/다음 영화 버튼 설정
+      const list = getFilteredMovies().length > 0 ? getFilteredMovies() : movies;
+      const idx = list.findIndex((m) => m.id === movie.id);
+      const prevBtn = document.getElementById("prev-movie-btn");
+      const nextBtn = document.getElementById("next-movie-btn");
+      const prevTitle = document.getElementById("prev-movie-title");
+      const nextTitle = document.getElementById("next-movie-title");
+
+      if (list.length > 1 && idx > -1) {
+        const prevMovie = list[(idx - 1 + list.length) % list.length];
+        const nextMovie = list[(idx + 1) % list.length];
+        prevTitle.textContent = prevMovie.title;
+        nextTitle.textContent = nextMovie.title;
+        prevBtn.onclick = () => openDetailModal(prevMovie.id);
+        nextBtn.onclick = () => openDetailModal(nextMovie.id);
+        prevBtn.disabled = false;
+        nextBtn.disabled = false;
+      } else {
+        prevTitle.textContent = "없음";
+        nextTitle.textContent = "없음";
+        prevBtn.disabled = true;
+        nextBtn.disabled = true;
+      }
+
+      body.scrollTop = 0;
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      document.body.style.overflow = "hidden";
+    }
+
+    function closeDetailModal() {
+      currentModalMovieId = null;
+      const modal = document.getElementById("detail-modal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+      document.body.style.overflow = "";
+    }
+
+    // 스포일러 토글 함수
+    function toggleSpoiler() {
+      const content = document.getElementById("spoiler-content");
+      const btn = document.getElementById("spoiler-toggle-btn");
+      if (!content || !btn) return;
+
+      const isRevealed = content.classList.contains("spoiler-revealed");
+      if (isRevealed) {
+        content.classList.remove("spoiler-revealed");
+        btn.textContent = "결말 스포일러 보기";
+        btn.classList.remove("bg-neutral-200", "text-ink");
+        btn.classList.add("bg-ink", "text-white");
+      } else {
+        content.classList.add("spoiler-revealed");
+        btn.textContent = "스포일러 다시 가리기";
+        btn.classList.remove("bg-ink", "text-white");
+        btn.classList.add("bg-neutral-200", "text-ink");
+      }
+    }
+
+    // 5. 큐레이터 스튜디오 (모달 열기/닫기 및 TMDB API 연동)
+    function openEditorModal() {
+      const modal = document.getElementById("editor-modal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      document.body.style.overflow = "hidden";
+    }
+
+    function closeEditorModal() {
+      const modal = document.getElementById("editor-modal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+      document.body.style.overflow = "";
+    }
+
+    // TMDB API 검색 연동
+    async function searchTMDB() {
+      const apiKey = document.getElementById("tmdb-api-key").value.trim();
+      const query = document.getElementById("tmdb-query").value.trim();
+      const resultsBox = document.getElementById("tmdb-results");
+
+      if (!query) {
+        showToast("검색할 영화 제목을 입력해 주세요.");
+        return;
+      }
+
+      if (apiKey) {
+        localStorage.setItem("geukjang_tmdb_key", apiKey);
+      }
+
+      resultsBox.classList.remove("hidden");
+      resultsBox.innerHTML = `<p class="text-xs text-muted py-2">TMDB 데이터베이스 검색 중...</p>`;
+
+      if (!apiKey) {
+        setTimeout(() => {
+          const demoResults = [
+            {
+              id: 872585,
+              title: query,
+              original_title: "TMDB Preview Sample",
+              release_date: "2024-05-15",
+              overview: `'${query}'의 TMDB 자동 불러오기 샘플입니다. 상단 입력칸에 본인의 TMDB API Key를 입력하시면 실제 포스터와 줄거리가 즉시 채워집니다.`,
+              poster_path: null
+            }
+          ];
+          renderTMDBResults(demoResults, true);
+          showToast("API 키가 없어 샘플 데이터를 불러왔습니다.");
+        }, 350);
+        return;
+      }
+
+      try {
+        const url = `https://api.themoviedb.org/3/search/movie?api_key=${encodeURIComponent(apiKey)}&query=${encodeURIComponent(query)}&language=ko-KR`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error("API 응답 오류");
+        const data = await res.json();
+
+        if (!data.results || data.results.length === 0) {
+          resultsBox.innerHTML = `<p class="text-xs text-muted py-2">검색 결과가 없습니다.</p>`;
+          return;
+        }
+        renderTMDBResults(data.results.slice(0, 5), false);
+      } catch (err) {
+        resultsBox.innerHTML = `<p class="text-xs text-accent py-2">TMDB API 키를 다시 확인해 주세요.</p>`;
+      }
+    }
+
+    function renderTMDBResults(list, isDemo) {
+      const resultsBox = document.getElementById("tmdb-results");
+      resultsBox.innerHTML = list
+        .map((item) => {
+          const year = item.release_date ? item.release_date.slice(0, 4) : "2024";
+          const posterUrl = item.poster_path
+            ? `https://image.tmdb.org/t/p/w500${item.poster_path}`
+            : "";
+          const safeData = encodeURIComponent(
+            JSON.stringify({
+              title: item.title,
+              originalTitle: item.original_title,
+              year,
+              overview: item.overview,
+              poster: posterUrl
+            })
+          );
+          return `
+            <div class="flex items-center justify-between gap-2 p-2 rounded-lg bg-white border border-borderline hover:border-ink transition">
+              <div class="min-w-0">
+                <p class="text-xs font-semibold text-ink truncate">${item.title} (${year})</p>
+                <p class="text-[11px] text-muted truncate">${item.overview || "줄거리 정보 없음"}</p>
+              </div>
+              <button type="button" onclick="applyTMDBMovie('${safeData}')" class="shrink-0 text-[11px] font-medium px-2.5 py-1 rounded-md bg-offwhite hover:bg-ink hover:text-white transition">
+                선택 적용
+              </button>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    function applyTMDBMovie(encoded) {
+      const data = JSON.parse(decodeURIComponent(encoded));
+      document.getElementById("f-title").value = data.title || "";
+      document.getElementById("f-original-title").value = data.originalTitle || "";
+      document.getElementById("f-year").value = data.year || 2024;
+      if (data.poster) document.getElementById("f-poster").value = data.poster;
+      if (data.overview) document.getElementById("f-review").value = data.overview;
+      showToast(`'${data.title}' 정보가 입력 폼에 적용되었습니다.`);
+    }
+
+    // 새 큐레이션 영화 등록
+    function handleAddMovie(e) {
+      e.preventDefault();
+
+      const title = document.getElementById("f-title").value.trim();
+      const originalTitle = document.getElementById("f-original-title").value.trim();
+      const director = document.getElementById("f-director").value.trim();
+      const year = parseInt(document.getElementById("f-year").value, 10) || 2024;
+      const genre = document.getElementById("f-genre").value;
+      const rating = parseFloat(document.getElementById("f-rating").value) || 4.5;
+      const posterInput = document.getElementById("f-poster").value.trim();
+      const theme = document.getElementById("f-theme").value;
+      const headline = document.getElementById("f-headline").value.trim();
+      const review = document.getElementById("f-review").value.trim();
+      const spoiler = document.getElementById("f-spoiler").value.trim();
+
+      const newMovie = {
+        id: Date.now(),
+        featured: false,
+        title,
+        originalTitle,
+        director,
+        year,
+        runtime: "",
+        genre,
+        themes: [theme],
+        rating,
+        poster: posterInput || getFallbackPoster(title),
+        palette: ["#2c3e50", "#607d8b"],
+        headline,
+        synopsis: review,
+        review,
+        spoiler
+      };
+
+      movies.unshift(newMovie);
+      saveMoviesToStorage();
+      renderAll();
+
+      e.target.reset();
+      document.getElementById("tmdb-results").classList.add("hidden");
+      closeEditorModal();
+      showToast(`‘${title}’ 큐레이션이 매거진에 등록되었습니다.`);
+    }
+
+    // GitHub Pages 코드 반영용 JSON 내보내기 (클립보드 복사)
+    function exportMoviesCode() {
+      const codeSnippet = `const INITIAL_MOVIES = ${JSON.stringify(movies, null, 2)};`;
+      const textarea = document.createElement("textarea");
+      textarea.value = codeSnippet;
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand("copy");
+        showToast("GitHub 코드용 INITIAL_MOVIES 데이터가 복사되었습니다!");
+      } catch (err) {
+        showToast("복사에 실패했습니다. 콘솔에서 확인해 주세요.");
+      }
+      document.body.removeChild(textarea);
+    }
+
+    // 토스트 알림 헬퍼
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById("toast");
+      const msgEl = document.getElementById("toast-message");
+      msgEl.textContent = msg;
+      toast.classList.remove("hidden");
+      toast.classList.add("flex");
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add("hidden");
+        toast.classList.remove("flex");
+      }, 3200);
+    }
+  </script>
+</body>
+</html>
